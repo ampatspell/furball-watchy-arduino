@@ -1,0 +1,118 @@
+# watchy
+
+Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-paper). Board: `esp32:esp32:esp32s3` (the generic ESP32S3 Dev Module; the Watchy library takes it to mean V3 and picks the pins from it), library: Watchy, which brings in GxEPD2 and Adafruit GFX.
+
+## Build
+
+`arduino-cli` isn't on PATH; use the one bundled with the Arduino IDE. Board, options and port are in `.vscode/arduino.yaml`:
+
+```bash
+"/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli" compile \
+  --fqbn "esp32:esp32:esp32s3:$(sed -n 's/^configuration: //p' .vscode/arduino.yaml)" \
+  --build-path build .
+```
+
+`tools/upload.sh` (VS Code task "Upload and monitor") builds and uploads, then runs `arduino-cli monitor` at 115200 in the terminal. It stops a previous run's monitor first; the VS Code Serial Monitor tab has to be stopped by hand before uploading (the extension doesn't release the port). The monitor needs a terminal: started in the background without one it shows no log.
+
+### Serial logs
+
+`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `app_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. The sketch logs only on boot so far: a monitor opened later shows nothing.
+
+## Display
+
+Use the library's display, `Watchy::display` (a `GxEPD2_BW`), set up with `epd2.initWatchy()`. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
+
+- Call `epd2.setBusyCallback(NULL)` before `initWatchy()`. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
+- A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
+- `hibernate()` puts the panel to sleep after drawing; the picture stays.
+
+There's no deep sleep yet: the board stays awake after drawing and drains the battery.
+
+## Code style: modules with opaque types
+
+Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`), adapted to Arduino. Write C-style code in C++ files (the Watchy library is C++, so modules are `.cpp`).
+
+```
+watchy.ino                 #include "src/base/app.h"; setup() → app_init(), loop() → app_loop(app); nothing else
+src/base/app.cpp/.h        starts Serial, owns every module, connects their handlers
+src/base/util.h            logging, guards, MIN/MAX/CLAMP
+src/demo/demo.cpp/.h       clears the screen and writes "Watchy"
+src/<folder>/<name>.cpp/.h one feature each (display, button, sleep, …)
+```
+
+All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../base/util.h"`).
+
+### Header
+
+```cpp
+#pragma once
+
+#include <Arduino.h>
+
+typedef struct Ticker *TickerRef;   // opaque: struct is only defined in ticker.cpp
+
+typedef void (*TickerHandler)(uint32_t now, void *context);
+
+// What it wraps, when the handler runs, ownership and limits.
+TickerRef ticker_init(uint32_t interval_ms, TickerHandler handler, void *context);
+void ticker_deinit(TickerRef ticker);
+```
+
+- Handle type is `<Name>Ref`, a pointer to an incomplete `struct <Name>`. Callers never see fields.
+- Functions are `<name>_<verb>`: `_init`, `_deinit`, `_get_<x>`, `_set_<x>`.
+- Callbacks always carry a `void *context`, passed at init and handed back on every call.
+  - One callback: `typedef void (*<Name>Handler)(..., void *context);`
+  - Several: a struct of function pointers passed by value; any member may be NULL.
+- UI components take one options struct by value, each field commented (units, constraints).
+- Document non-obvious behaviour in the header comment: when handlers fire (and don't), what 0/NULL means.
+- End the `_init` comment with who owns it, e.g. `// Owned by the app (app.h).` (or who creates it and who it's handed to).
+- No classes, no `new`/`delete`, no exceptions, no STL in module APIs.
+
+### Implementation
+
+```cpp
+#include "ticker.h"
+#include "../base/util.h"
+
+struct Ticker {
+  uint32_t interval_ms;
+  uint32_t last_ms;
+  TickerHandler handler;
+  void *context;
+};
+
+static void prv_fire(TickerRef ticker) { ... }   // private: prv_ prefix
+
+TickerRef ticker_init(uint32_t interval_ms, TickerHandler handler, void *context) {
+  GUARD_OPTIONS(interval_ms > 0, "Ticker interval must be > 0");
+  ALLOC_REF(TickerRef, ticker);
+  ticker->interval_ms = interval_ms;
+  ticker->handler = handler;
+  ticker->context = context;
+  return ticker;
+}
+
+void ticker_deinit(TickerRef ticker) {
+  if (!ticker) {
+    return;
+  }
+  free(ticker);
+}
+```
+
+- Includes: own header first, then `util.h`, then library headers. `<Fonts/...>` go after `<Watchy.h>`: Arduino only finds them once it has pulled in the GFX library.
+- Allocate with `ALLOC_REF(<Name>Ref, name)` (util.h): declares `name`, `calloc`s the struct zeroed, and logs and returns NULL if there's no memory. Allocate the struct first, before creating anything it holds. Structs hold only plain data and pointers.
+- Validate options at the top of `_init` with `GUARD_OPTIONS(<what valid options look like>, fmt, ...)` (util.h; logs and returns NULL). When something created later in `_init` fails, clean up with the module's own `_deinit` and return NULL: `GUARD_INIT(app->demo, app_deinit, app)` (util.h). The struct is zeroed and every `_deinit` takes NULL, so it frees just what was created so far.
+- Every public function is NULL-safe: `_deinit(NULL)` is a no-op, getters return 0/NULL, setters return.
+- Setters return early when the value is unchanged; state setters call their change handler only on a real change.
+- Call handlers only if non-NULL: `if (x->handler) x->handler(..., x->context);`
+- Static functions use `prv_`, file-level statics use `s_`.
+- Global hardware/services (display, buttons, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
+- Arduino has no event loop: modules that need time get a `<name>_update(ref)` called from `app_loop`, which drives their handlers.
+- `App` holds every ref and converts between modules in its handlers. Deinit in reverse order of init.
+
+### Formatting
+
+Run `./tools/format.sh` after changing code: it runs `clang-format` (from Homebrew) on `watchy.ino` and everything in `src/`.
+
+`.clang-format`: LLVM base, `IndentWidth: 2`, `UseTab: Never`, `PointerAlignment: Right`, `ColumnLimit: 120`, `AllowShortFunctionsOnASingleLine: None`.

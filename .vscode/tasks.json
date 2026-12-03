@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Upload and monitor",
+      "detail": "Build, upload, then show the serial log (tools/upload.sh)",
+      "type": "shell",
+      "command": "./tools/upload.sh",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      // A second run stops the first one's monitor itself, so don't ask to terminate it.
+      "runOptions": {
+        "instanceLimit": 2
+      }
+    }
+  ]
+}
