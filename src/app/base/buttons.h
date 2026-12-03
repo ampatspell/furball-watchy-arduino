@@ -25,10 +25,10 @@ typedef struct {
 } ButtonsOptions;
 
 // The Watchy's four buttons. Handlers run from buttons_update; see button.h for when they don't. Create only one.
-// Returns NULL if allocation fails. Owned by the app (app.h).
+// Returns NULL if allocation fails. Owned by the base (base.h).
 ButtonsRef buttons_init(ButtonsOptions options);
 
-// Call often, from app_loop. No-op for NULL.
+// Call often, from base_loop. No-op for NULL.
 void buttons_update(ButtonsRef buttons);
 
 // false for NULL or an id that isn't a button.

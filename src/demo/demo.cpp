@@ -1,24 +1,27 @@
 #include "demo.h"
-#include "../base/util.h"
+#include "../app/base/util.h"
 #include <Fonts/FreeMonoBold18pt7b.h> // after Watchy.h (from display.h), which brings in the GFX library it belongs to
 
 #define DEMO_TEXT "Watchy"
 
 struct Demo {
   DisplayRef display; // not owned
+  bool is_dirty;      // has to be drawn
 };
 
 DemoRef demo_init(DemoOptions options) {
   GUARD_OPTIONS(options.display, "Demo needs a display");
   ALLOC_REF(DemoRef, demo);
   demo->display = options.display;
+  demo->is_dirty = true;
   return demo;
 }
 
 void demo_draw(DemoRef demo) {
-  if (!demo) {
+  if (!demo || !demo->is_dirty) {
     return;
   }
+  demo->is_dirty = false;
   DisplayRef display = demo->display;
 
   display->setFullWindow();

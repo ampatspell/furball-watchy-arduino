@@ -16,36 +16,37 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 ### Serial logs
 
-`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `app_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases, so a monitor opened later shows nothing until one is pressed.
+`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases, so a monitor opened later shows nothing until one is pressed.
 
 ## Display
 
-The app sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `epd2.initWatchy()`. Modules that draw take it as a `DisplayRef` (`src/base/display.h`) in their options, not the app, and don't set it up themselves. `app_get_display(app)` returns it to code that holds the app. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
+The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `epd2.initWatchy()`. Modules that draw take it as a `DisplayRef` (`src/app/base/display.h`) in their options, not the base or the app, and don't set it up themselves. `base_get_display(base)` returns it to code that holds the base, like the app. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
 
-- `app_init` calls `epd2.setBusyCallback(NULL)` before `initWatchy()`; keep it. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
+- `base_init` calls `epd2.setBusyCallback(NULL)` before `initWatchy()`; keep it. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
 - `hibernate()` puts the panel to sleep after drawing; the picture stays.
 
 ## No sleep
 
-The board never sleeps, by design: no light sleep and no deep sleep. Don't add either, and don't call library functions that do (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). State can live in RAM, and modules that need time run from `app_loop`. Only the e-paper panel is put to sleep (`hibernate()`), which doesn't affect the board.
+The board never sleeps, by design: no light sleep and no deep sleep. Don't add either, and don't call library functions that do (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). State can live in RAM, and modules that need time are updated from `base_loop`. Only the e-paper panel is put to sleep (`hibernate()`), which doesn't affect the board.
 
 ## Code style: modules with opaque types
 
 Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`), adapted to Arduino. Write C-style code in C++ files (the Watchy library is C++, so modules are `.cpp`).
 
 ```
-watchy.ino                 #include "src/base/app.h"; setup() → app_init(), loop() → app_loop(app); nothing else
-src/base/app.cpp/.h        starts Serial and the display, owns every module, connects their handlers
-src/base/display.h         DisplayRef, the type of the library's display
-src/base/util.h            logging, guards, MIN/MAX/CLAMP
-src/base/buttons.cpp/.h    the four buttons (menu, back, up, down); the app logs their presses and releases
-src/base/button.cpp/.h     one debounced push button; owned by the buttons
-src/demo/demo.cpp/.h       clears the screen and writes "Watchy"
-src/<folder>/<name>.cpp/.h one feature each
+watchy.ino                   #include "src/app/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
+src/app/app.cpp/.h           what the watch does: owns the features and runs them, for now the demo
+src/app/base/base.cpp/.h     the foundation: starts Serial and the display, owns the buttons and the app
+src/app/base/display.h       DisplayRef, the type of the library's display
+src/app/base/util.h          logging, guards, MIN/MAX/CLAMP
+src/app/base/buttons.cpp/.h  the four buttons (menu, back, up, down); the base logs their presses and releases
+src/app/base/button.cpp/.h   one debounced push button; owned by the buttons
+src/demo/demo.cpp/.h         clears the screen and writes "Watchy"; owned by the app
+src/<folder>/<name>.cpp/.h   one feature each
 ```
 
-All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../base/util.h"`).
+All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../app/base/util.h"`).
 
 ### Header
 
@@ -77,7 +78,7 @@ void ticker_deinit(TickerRef ticker);
 
 ```cpp
 #include "ticker.h"
-#include "../base/util.h"
+#include "../app/base/util.h"
 
 struct Ticker {
   uint32_t interval_ms;
@@ -112,9 +113,10 @@ void ticker_deinit(TickerRef ticker) {
 - Setters return early when the value is unchanged; state setters call their change handler only on a real change.
 - Call handlers only if non-NULL: `if (x->handler) x->handler(..., x->context);`
 - Static functions use `prv_`, file-level statics use `s_`.
-- Global hardware/services (display, buttons, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
-- Arduino has no event loop: modules that need time get a `<name>_update(ref)` called from `app_loop`, which drives their handlers.
-- `App` holds every ref and converts between modules in its handlers. Deinit in reverse order of init.
+- Global hardware/services (display, buttons, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`Base`, `App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
+- Arduino has no event loop: modules that need time get a `<name>_update(ref)`, which drives their handlers. `base_loop` calls `buttons_update`, `app_update` (state and input, no drawing) and `app_draw`; the app passes on to its features' `<name>_update` and `<name>_draw`.
+- `<name>_draw` runs on every loop, so it returns early unless something changed (`is_dirty`, set at init and on a change): a full refresh blocks for about 2 s.
+- The sketch creates `Base`, which creates `App`, which creates the features. `Base` holds the hardware refs, `App` the features' refs; each converts between its modules in its handlers. Deinit in reverse order of init.
 
 ### Formatting
 

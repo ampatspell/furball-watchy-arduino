@@ -1,14 +1,14 @@
-#include "app.h"
-#include "../demo/demo.h"
+#include "base.h"
+#include "../app.h"
 #include "util.h"
 
 #define SERIAL_BAUD 115200
 #define SERIAL_WAIT_MS 2000 // how long to wait on boot for the USB serial monitor, so it gets the first logs
 
-struct App {
+struct Base {
   DisplayRef display; // the library's, not owned
   ButtonsRef buttons;
-  DemoRef demo;
+  AppRef app;
 };
 
 static void prv_serial_begin(void) {
@@ -30,63 +30,63 @@ static DisplayRef prv_display_begin(void) {
 }
 
 static void prv_did_press(ButtonId id, void *context) {
-  AppRef app = (AppRef)context;
-  LOG_INFO("Button %s pressed", buttons_get_name(app->buttons, id));
+  BaseRef base = (BaseRef)context;
+  LOG_INFO("Button %s pressed", buttons_get_name(base->buttons, id));
 }
 
 static void prv_did_release(ButtonId id, void *context) {
-  AppRef app = (AppRef)context;
-  LOG_INFO("Button %s released", buttons_get_name(app->buttons, id));
+  BaseRef base = (BaseRef)context;
+  LOG_INFO("Button %s released", buttons_get_name(base->buttons, id));
 }
 
-AppRef app_init(void) {
+BaseRef base_init(void) {
   prv_serial_begin();
-  LOG_INFO("App starting, reset reason: %d", (int)esp_reset_reason());
+  LOG_INFO("Base starting, reset reason: %d", (int)esp_reset_reason());
 
-  ALLOC_REF(AppRef, app);
+  ALLOC_REF(BaseRef, base);
 
-  app->display = prv_display_begin();
+  base->display = prv_display_begin();
 
-  app->buttons = buttons_init(ButtonsOptions{
+  base->buttons = buttons_init(ButtonsOptions{
       .handlers =
           ButtonsHandlers{
               .did_press = prv_did_press,
               .did_release = prv_did_release,
           },
-      .context = app,
+      .context = base,
   });
-  GUARD_INIT(app->buttons, app_deinit, app);
+  GUARD_INIT(base->buttons, base_deinit, base);
 
-  app->demo = demo_init(DemoOptions{.display = app->display});
-  GUARD_INIT(app->demo, app_deinit, app);
+  base->app = app_init(AppOptions{.base = base}); // last: it uses the rest
+  GUARD_INIT(base->app, base_deinit, base);
 
-  demo_draw(app->demo);
-
-  LOG_INFO("App started");
-  return app;
+  LOG_INFO("Base started");
+  return base;
 }
 
-void app_loop(AppRef app) {
-  if (!app) {
+void base_loop(BaseRef base) {
+  if (!base) {
     return;
   }
-  buttons_update(app->buttons);
+  buttons_update(base->buttons);
+  app_update(base->app);
+  app_draw(base->app);
   delay(5); // the board never sleeps: let the CPU idle between updates
 }
 
-DisplayRef app_get_display(AppRef app) {
-  return app ? app->display : NULL;
+DisplayRef base_get_display(BaseRef base) {
+  return base ? base->display : NULL;
 }
 
-ButtonsRef app_get_buttons(AppRef app) {
-  return app ? app->buttons : NULL;
+ButtonsRef base_get_buttons(BaseRef base) {
+  return base ? base->buttons : NULL;
 }
 
-void app_deinit(AppRef app) {
-  if (!app) {
+void base_deinit(BaseRef base) {
+  if (!base) {
     return;
   }
-  demo_deinit(app->demo);
-  buttons_deinit(app->buttons);
-  free(app);
+  app_deinit(base->app);
+  buttons_deinit(base->buttons);
+  free(base);
 }

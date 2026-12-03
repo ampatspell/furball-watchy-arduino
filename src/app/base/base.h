@@ -1,0 +1,22 @@
+#pragma once
+
+#include "buttons.h"
+#include "display.h"
+
+typedef struct Base *BaseRef; // opaque: struct is only defined in base.cpp
+
+// The foundation: sets up Serial and the display, owns the buttons and the app. Create only one; returns NULL if
+// allocation fails. Owned by the sketch (watchy.ino): setup() creates it, and it lives as long as the board runs.
+BaseRef base_init(void);
+
+// Call from loop(). Updates the buttons, then updates and draws the app. No-op for NULL.
+void base_loop(BaseRef base);
+
+// The display, set up and ready to draw on before any module is created. Owned by the Watchy library: don't free it.
+// NULL for NULL.
+DisplayRef base_get_display(BaseRef base);
+
+// Owned by the base. NULL for NULL.
+ButtonsRef base_get_buttons(BaseRef base);
+
+void base_deinit(BaseRef base);

@@ -1,11 +1,11 @@
-#include "src/base/app.h"
+#include "src/app/base/base.h"
 
-static AppRef s_app;
+static BaseRef s_base;
 
 void setup() {
-  s_app = app_init();
+  s_base = base_init();
 }
 
 void loop() {
-  app_loop(s_app);
+  base_loop(s_base);
 }
