@@ -26,7 +26,9 @@ Use the library's display, `Watchy::display` (a `GxEPD2_BW`), set up with `epd2.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
 - `hibernate()` puts the panel to sleep after drawing; the picture stays.
 
-There's no deep sleep yet: the board stays awake after drawing and drains the battery.
+## No sleep
+
+The board never sleeps, by design: no light sleep and no deep sleep. Don't add either, and don't call library functions that do (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). State can live in RAM, and modules that need time run from `app_loop`. Only the e-paper panel is put to sleep (`hibernate()`), which doesn't affect the board.
 
 ## Code style: modules with opaque types
 
@@ -37,7 +39,7 @@ watchy.ino                 #include "src/base/app.h"; setup() → app_init(), lo
 src/base/app.cpp/.h        starts Serial, owns every module, connects their handlers
 src/base/util.h            logging, guards, MIN/MAX/CLAMP
 src/demo/demo.cpp/.h       clears the screen and writes "Watchy"
-src/<folder>/<name>.cpp/.h one feature each (display, button, sleep, …)
+src/<folder>/<name>.cpp/.h one feature each (display, button, …)
 ```
 
 All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../base/util.h"`).
