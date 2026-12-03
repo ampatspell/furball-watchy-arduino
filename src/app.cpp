@@ -1,6 +1,6 @@
 #include "app.h"
-#include "../demo/demo.h"
 #include "base/util.h"
+#include "demo/demo.h"
 
 struct App {
   BaseRef base; // not owned

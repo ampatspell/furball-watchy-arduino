@@ -1,5 +1,5 @@
 #include "demo.h"
-#include "../app/base/util.h"
+#include "../base/util.h"
 #include <Fonts/FreeMonoBold18pt7b.h> // after Watchy.h (from display.h), which brings in the GFX library it belongs to
 #include <Fonts/FreeMonoBold9pt7b.h>
 

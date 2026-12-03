@@ -20,7 +20,7 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 ## Display
 
-The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `epd2.initWatchy()`. Modules that draw take it as a `DisplayRef` (`src/app/base/display.h`) in their options, not the base or the app, and don't set it up themselves. `base_get_display(base)` returns it to code that holds the base, like the app. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
+The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `epd2.initWatchy()`. Modules that draw take it as a `DisplayRef` (`src/base/display.h`) in their options, not the base or the app, and don't set it up themselves. `base_get_display(base)` returns it to code that holds the base, like the app. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
 
 - `base_init` sets its own `epd2.setBusyCallback` before `initWatchy()`; keep it. It runs while a refresh blocks the loop and keeps reading the buttons, so button handlers can run in the middle of a draw and mustn't draw. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
@@ -36,18 +36,18 @@ The board never sleeps, by design: no light sleep and no deep sleep. Don't add e
 Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`), adapted to Arduino. Write C-style code in C++ files (the Watchy library is C++, so modules are `.cpp`).
 
 ```
-watchy.ino                   #include "src/app/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
-src/app/app.cpp/.h           what the watch does: owns the features and runs them, for now the demo
-src/app/base/base.cpp/.h     the foundation: starts Serial and the display, owns the buttons and the app
-src/app/base/display.h       DisplayRef, the type of the library's display
-src/app/base/util.h          logging, guards, MIN/MAX/CLAMP
-src/app/base/buttons.cpp/.h  the four buttons (menu, back, up, down); the base logs their presses and releases
-src/app/base/button.cpp/.h   one debounced push button; owned by the buttons
-src/demo/demo.cpp/.h         shows "Watchy" and the pressed buttons; owned by the app
-src/<folder>/<name>.cpp/.h   one feature each
+watchy.ino                  #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
+src/app.cpp/.h              what the watch does: owns the features and runs them, for now the demo
+src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons and the app
+src/base/display.h          DisplayRef, the type of the library's display
+src/base/util.h             logging, guards, MIN/MAX/CLAMP
+src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base logs their presses and releases
+src/base/button.cpp/.h      one debounced push button; owned by the buttons
+src/demo/demo.cpp/.h        shows "Watchy" and the pressed buttons; owned by the app
+src/<folder>/<name>.cpp/.h  one feature each
 ```
 
-All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../app/base/util.h"`).
+All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../base/util.h"`).
 
 ### Header
 
@@ -79,7 +79,7 @@ void ticker_deinit(TickerRef ticker);
 
 ```cpp
 #include "ticker.h"
-#include "../app/base/util.h"
+#include "../base/util.h"
 
 struct Ticker {
   uint32_t interval_ms;

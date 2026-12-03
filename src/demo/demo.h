@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../app/base/buttons.h"
-#include "../app/base/display.h"
+#include "../base/buttons.h"
+#include "../base/display.h"
 
 typedef struct Demo *DemoRef; // opaque: struct is only defined in demo.cpp
 
