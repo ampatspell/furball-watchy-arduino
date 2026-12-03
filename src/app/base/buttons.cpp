@@ -80,6 +80,10 @@ bool buttons_is_pressed(ButtonsRef buttons, ButtonId id) {
   return button_is_pressed(prv_get_button(buttons, id));
 }
 
+uint32_t buttons_get_press_count(ButtonsRef buttons, ButtonId id) {
+  return button_get_press_count(prv_get_button(buttons, id));
+}
+
 const char *buttons_get_name(ButtonsRef buttons, ButtonId id) {
   return button_get_name(prv_get_button(buttons, id));
 }

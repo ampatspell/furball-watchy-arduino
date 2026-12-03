@@ -22,12 +22,16 @@ typedef struct {
 // release. Returns NULL without a name or if allocation fails. Owned by the buttons (buttons.h), one for each.
 ButtonRef button_init(ButtonOptions options);
 
-// Call often, from buttons_update: reads the pin and calls the handlers. Presses made while something blocks the loop
-// (a full display refresh takes about 2 s) are missed, unless the button is still down afterwards. No-op for NULL.
+// Call often, from buttons_update: reads the pin and calls the handlers. Presses made while nothing calls it are
+// missed, unless the button is still down afterwards. No-op for NULL.
 void button_update(ButtonRef button);
 
 // false for NULL.
 bool button_is_pressed(ButtonRef button);
+
+// How many times it was pressed since init; compare with an earlier count to notice presses that are already over.
+// 0 for NULL.
+uint32_t button_get_press_count(ButtonRef button);
 
 // NULL for NULL.
 const char *button_get_name(ButtonRef button);

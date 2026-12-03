@@ -22,9 +22,10 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `epd2.initWatchy()`. Modules that draw take it as a `DisplayRef` (`src/app/base/display.h`) in their options, not the base or the app, and don't set it up themselves. `base_get_display(base)` returns it to code that holds the base, like the app. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
 
-- `base_init` calls `epd2.setBusyCallback(NULL)` before `initWatchy()`; keep it. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
+- `base_init` sets its own `epd2.setBusyCallback` before `initWatchy()`; keep it. It runs while a refresh blocks the loop and keeps reading the buttons, so button handlers can run in the middle of a draw and mustn't draw. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
-- `hibernate()` puts the panel to sleep after drawing; the picture stays.
+- A partial refresh (`display(true)`) is faster and doesn't flash; the first draw after boot has to be a full one.
+- `hibernate()` puts the panel to sleep after drawing; the picture stays. Call `powerOff()` first: after a partial refresh the library otherwise takes the sleeping panel to be on, and the next partial refresh goes nowhere.
 
 ## No sleep
 
@@ -42,7 +43,7 @@ src/app/base/display.h       DisplayRef, the type of the library's display
 src/app/base/util.h          logging, guards, MIN/MAX/CLAMP
 src/app/base/buttons.cpp/.h  the four buttons (menu, back, up, down); the base logs their presses and releases
 src/app/base/button.cpp/.h   one debounced push button; owned by the buttons
-src/demo/demo.cpp/.h         clears the screen and writes "Watchy"; owned by the app
+src/demo/demo.cpp/.h         shows "Watchy" and the pressed buttons; owned by the app
 src/<folder>/<name>.cpp/.h   one feature each
 ```
 
@@ -115,7 +116,7 @@ void ticker_deinit(TickerRef ticker) {
 - Static functions use `prv_`, file-level statics use `s_`.
 - Global hardware/services (display, buttons, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`Base`, `App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
 - Arduino has no event loop: modules that need time get a `<name>_update(ref)`, which drives their handlers. `base_loop` calls `buttons_update`, `app_update` (state and input, no drawing) and `app_draw`; the app passes on to its features' `<name>_update` and `<name>_draw`.
-- `<name>_draw` runs on every loop, so it returns early unless something changed (`is_dirty`, set at init and on a change): a full refresh blocks for about 2 s.
+- `<name>_draw` runs on every loop, so it returns early unless something changed (`is_dirty`, set at init and on a change): a full refresh blocks for about 2 s. A press can start and end during a refresh, so `buttons_is_pressed` alone misses quick ones: use the handlers or compare `buttons_get_press_count`.
 - The sketch creates `Base`, which creates `App`, which creates the features. `Base` holds the hardware refs, `App` the features' refs; each converts between its modules in its handlers. Deinit in reverse order of init.
 
 ### Formatting

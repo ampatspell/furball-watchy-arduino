@@ -28,11 +28,16 @@ typedef struct {
 // Returns NULL if allocation fails. Owned by the base (base.h).
 ButtonsRef buttons_init(ButtonsOptions options);
 
-// Call often, from base_loop. No-op for NULL.
+// Call often: base_loop does, and the display's busy callback (base.cpp) while a refresh blocks the loop, so handlers
+// can run in the middle of a draw: they mustn't draw. No-op for NULL.
 void buttons_update(ButtonsRef buttons);
 
 // false for NULL or an id that isn't a button.
 bool buttons_is_pressed(ButtonsRef buttons, ButtonId id);
+
+// How many times it was pressed since init; compare with an earlier count to notice presses that are already over.
+// 0 for NULL or an id that isn't a button.
+uint32_t buttons_get_press_count(ButtonsRef buttons, ButtonId id);
 
 // For logs, e.g. "menu". NULL for NULL or an id that isn't a button.
 const char *buttons_get_name(ButtonsRef buttons, ButtonId id);

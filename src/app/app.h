@@ -5,7 +5,7 @@
 typedef struct App *AppRef; // opaque: struct is only defined in app.cpp
 
 typedef struct {
-  BaseRef base; // its display has to be set up already; not owned, must outlive the app
+  BaseRef base; // its display and buttons have to be set up already; not owned, must outlive the app
 } AppOptions;
 
 // What the watch does, on top of the base: owns the demo. Draws nothing until app_draw.

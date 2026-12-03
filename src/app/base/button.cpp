@@ -5,7 +5,8 @@
 
 struct Button {
   ButtonOptions options;
-  bool is_pressed;     // debounced
+  bool is_pressed; // debounced
+  uint32_t press_count;
   bool was_down;       // the pin at the last update
   uint32_t changed_ms; // when the pin last changed
 };
@@ -41,6 +42,9 @@ void button_update(ButtonRef button) {
     return;
   }
   button->is_pressed = is_down;
+  if (is_down) {
+    button->press_count++;
+  }
   ButtonHandler handler = is_down ? button->options.handlers.did_press : button->options.handlers.did_release;
   if (handler) {
     handler(button, button->options.context);
@@ -49,6 +53,10 @@ void button_update(ButtonRef button) {
 
 bool button_is_pressed(ButtonRef button) {
   return button ? button->is_pressed : false;
+}
+
+uint32_t button_get_press_count(ButtonRef button) {
+  return button ? button->press_count : 0;
 }
 
 const char *button_get_name(ButtonRef button) {

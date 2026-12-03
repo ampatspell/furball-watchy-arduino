@@ -19,11 +19,19 @@ static void prv_serial_begin(void) {
   }
 }
 
-static DisplayRef prv_display_begin(void) {
+// Called over and over while the panel is busy, which blocks the loop: keeps reading the buttons, so presses made
+// during a refresh aren't missed.
+static void prv_display_is_busy(const void *context) {
+  BaseRef base = (BaseRef)context;
+  buttons_update(base->buttons);
+  delay(1);
+}
+
+static DisplayRef prv_display_begin(BaseRef base) {
   DisplayRef display = &Watchy::display;
   // By default the library light-sleeps while the panel is busy. That cuts off USB, and after a USB upload the sketch
-  // never came back from the first refresh; without the callback it just waits.
-  display->epd2.setBusyCallback(NULL);
+  // never came back from the first refresh; ours only waits.
+  display->epd2.setBusyCallback(prv_display_is_busy, base);
   display->epd2.initWatchy();
   LOG_INFO("Display ready: %d x %d, busy pin: %d", display->width(), display->height(), digitalRead(DISPLAY_BUSY));
   return display;
@@ -45,7 +53,7 @@ BaseRef base_init(void) {
 
   ALLOC_REF(BaseRef, base);
 
-  base->display = prv_display_begin();
+  base->display = prv_display_begin(base);
 
   base->buttons = buttons_init(ButtonsOptions{
       .handlers =
