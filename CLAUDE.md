@@ -16,13 +16,13 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 ### Serial logs
 
-`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `app_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. The sketch logs only on boot so far: a monitor opened later shows nothing.
+`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `app_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases, so a monitor opened later shows nothing until one is pressed.
 
 ## Display
 
-Use the library's display, `Watchy::display` (a `GxEPD2_BW`), set up with `epd2.initWatchy()`. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
+The app sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `epd2.initWatchy()`. Modules that draw take it as a `DisplayRef` (`src/base/display.h`) in their options, not the app, and don't set it up themselves. `app_get_display(app)` returns it to code that holds the app. Don't call `Watchy::init()`: it draws the library's own watch face and then deep-sleeps, so it never returns.
 
-- Call `epd2.setBusyCallback(NULL)` before `initWatchy()`. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
+- `app_init` calls `epd2.setBusyCallback(NULL)` before `initWatchy()`; keep it. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
 - `hibernate()` puts the panel to sleep after drawing; the picture stays.
 
@@ -36,10 +36,13 @@ Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`
 
 ```
 watchy.ino                 #include "src/base/app.h"; setup() → app_init(), loop() → app_loop(app); nothing else
-src/base/app.cpp/.h        starts Serial, owns every module, connects their handlers
+src/base/app.cpp/.h        starts Serial and the display, owns every module, connects their handlers
+src/base/display.h         DisplayRef, the type of the library's display
 src/base/util.h            logging, guards, MIN/MAX/CLAMP
+src/base/buttons.cpp/.h    the four buttons (menu, back, up, down); the app logs their presses and releases
+src/base/button.cpp/.h     one debounced push button; owned by the buttons
 src/demo/demo.cpp/.h       clears the screen and writes "Watchy"
-src/<folder>/<name>.cpp/.h one feature each (display, button, …)
+src/<folder>/<name>.cpp/.h one feature each
 ```
 
 All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../base/util.h"`).

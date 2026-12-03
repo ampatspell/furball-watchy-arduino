@@ -1,24 +1,17 @@
 #include "demo.h"
 #include "../base/util.h"
-#include <Watchy.h>
-
-#include <Fonts/FreeMonoBold18pt7b.h> // after Watchy.h, which brings in the GFX library it belongs to
+#include <Fonts/FreeMonoBold18pt7b.h> // after Watchy.h (from display.h), which brings in the GFX library it belongs to
 
 #define DEMO_TEXT "Watchy"
 
 struct Demo {
-  GxEPD2_BW<WatchyDisplay, WatchyDisplay::HEIGHT> *display; // the library's, not owned
+  DisplayRef display; // not owned
 };
 
-DemoRef demo_init(void) {
+DemoRef demo_init(DemoOptions options) {
+  GUARD_OPTIONS(options.display, "Demo needs a display");
   ALLOC_REF(DemoRef, demo);
-  demo->display = &Watchy::display;
-  // By default the library light-sleeps while the panel is busy. That cuts off USB, and after a USB upload the sketch
-  // never came back from the first refresh; without the callback it just waits.
-  demo->display->epd2.setBusyCallback(NULL);
-  demo->display->epd2.initWatchy();
-  LOG_INFO("Demo display ready: %d x %d, busy pin: %d", demo->display->width(), demo->display->height(),
-           digitalRead(DISPLAY_BUSY));
+  demo->display = options.display;
   return demo;
 }
 
@@ -26,7 +19,7 @@ void demo_draw(DemoRef demo) {
   if (!demo) {
     return;
   }
-  auto *display = demo->display;
+  DisplayRef display = demo->display;
 
   display->setFullWindow();
   display->fillScreen(GxEPD_WHITE);

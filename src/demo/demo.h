@@ -1,10 +1,15 @@
 #pragma once
 
+#include "../base/display.h"
+
 typedef struct Demo *DemoRef; // opaque: struct is only defined in demo.cpp
 
-// Sets up the Watchy's e-paper display; draws nothing until demo_draw. Create only one: the display is shared.
-// Returns NULL if allocation fails. Owned by the app (app.h).
-DemoRef demo_init(void);
+typedef struct {
+  DisplayRef display; // already set up; not owned, must outlive the demo
+} DemoOptions;
+
+// Draws nothing until demo_draw. Returns NULL without a display or if allocation fails. Owned by the app (app.h).
+DemoRef demo_init(DemoOptions options);
 
 // Clears the screen and writes "Watchy" in the middle, with a full refresh. Blocks until it's done (about 2 s), then
 // puts the display to sleep; the picture stays. No-op for NULL.

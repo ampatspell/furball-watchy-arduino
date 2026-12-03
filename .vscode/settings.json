@@ -1,5 +1,13 @@
 {
   "cSpell.words": [
     "watchy"
-  ]
+  ],
+  "C_Cpp.files.exclude": {
+    "**/.vscode": true,
+    "**/.vs": true,
+    "build": true
+  },
+  "search.exclude": {
+    "build": true
+  }
 }
