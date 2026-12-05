@@ -8,7 +8,7 @@ A sketch for the [Watchy V3](https://watchy.sqfmi.com) (ESP32-S3, 1.54" 200x200 
 
 Turning it face down again stops whatever is playing, and the next face up starts over. In between, the board light-sleeps. To have a small circle at the top left of the screen show when it's asleep, set `TOY_SHOW_SLEEPING` to 1 in [src/toy/toy.cpp](src/toy/toy.cpp).
 
-The back button switches to the messages screen: all the messages, one at a time, with up and down for the previous and the next. Back again returns to the cat.
+The back button switches to the messages screen: all the messages, one at a time, with up and down for the previous and the next. Back again returns to the cat. Set `APP_SHOW_MESSAGES` to 0 in [src/app.cpp](src/app.cpp) to turn the screen off; back then does nothing.
 
 To add a message, add it to [src/messages.h](src/messages.h). Only characters in the font show (see [Font](#font)); others are drawn as `?`, and `\n` breaks a line.
 

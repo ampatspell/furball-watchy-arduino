@@ -3,6 +3,8 @@
 #include "messages/messages.h"
 #include "toy/toy.h"
 
+#define APP_SHOW_MESSAGES 1 // 1: the back button switches between the toy and the messages screen; 0: only the toy, back does nothing
+
 typedef enum {
   APP_MODE_TOY,      // the toy plays when the watch turns
   APP_MODE_MESSAGES, // a message; up and down go through them
@@ -69,7 +71,7 @@ void app_update(AppRef app) {
   bool did_press_up = prv_did_press(app, BUTTON_ID_UP);
   bool did_press_down = prv_did_press(app, BUTTON_ID_DOWN);
 
-  if (did_press_back) {
+  if (APP_SHOW_MESSAGES && did_press_back) {
     prv_set_mode(app, app->mode == APP_MODE_TOY ? APP_MODE_MESSAGES : APP_MODE_TOY);
   }
 

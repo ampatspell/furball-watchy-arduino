@@ -48,7 +48,7 @@ Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`
 
 ```
 furball-watchy.ino          #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
-src/app.cpp/.h              what the watch does: the toy, or the messages after the back button (back again: the toy); owns both
+src/app.cpp/.h              what the watch does: the toy, or the messages after the back button (back again: the toy; APP_SHOW_MESSAGES 0 turns that off); owns both
 src/messages.h              the messages: the toy picks one at random (never the same twice in a row), the messages screen goes through them; only messages/messages.cpp includes it
 src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the vibration, the power and the app
 src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
