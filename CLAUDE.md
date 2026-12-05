@@ -53,7 +53,7 @@ src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then 
 src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, then a black screen; calls did_end after; owned by the app
 src/message/message.cpp/.h  white text on a black screen, wrapped and centred; owned by the app
 src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the app
-src/generated/              bitmaps made by tools/image.py (e.g. uv run tools/image.py <in> src/generated/<name>.h --fill --zoom X,Y,W)
+src/generated/              bitmaps made by tools/image.py (e.g. uv run tools/image.py <in> src/generated/<name>.h --fill --zoom X,Y,W --frames 15 --ease in)
 src/<folder>/<name>.cpp/.h  one feature each
 ```
 

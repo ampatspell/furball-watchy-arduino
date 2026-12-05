@@ -1,9 +1,9 @@
 #include "sleeping.h"
 #include "../base/util.h"
 
-#define SLEEPING_X 14     // px: the circle's centre
-#define SLEEPING_Y 14     // "
-#define SLEEPING_RADIUS 8 // px: the black circle
+#define SLEEPING_X 11     // px: the circle's centre
+#define SLEEPING_Y 11     // "
+#define SLEEPING_RADIUS 5 // px: the black circle
 #define SLEEPING_BORDER 2 // px: the white ring around it
 #define SLEEPING_CORNER                                                                                                                    \
   32 // px: the square at the top left that sleeping_draw refreshes; a multiple of 8, which the panel's windows round to
