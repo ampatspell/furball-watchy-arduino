@@ -17,7 +17,7 @@ To add a message, add it to [src/messages.h](src/messages.h). Only characters in
 - Arduino IDE 2 (its bundled `arduino-cli` is used by the scripts)
 - The `esp32` board package (Espressif), board **ESP32S3 Dev Module** (`esp32:esp32:esp32s3`)
 - The **Watchy** library, which brings in GxEPD2 and Adafruit GFX
-- Optional: `clang-format` (Homebrew) for `tools/format.sh`, and [`uv`](https://docs.astral.sh/uv/) for `tools/image.py` and `tools/font/font.py`
+- Optional: `clang-format` (Homebrew) for `tools/format.sh`, `cloc` (Homebrew) for `tools/cloc.sh`, and [`uv`](https://docs.astral.sh/uv/) for `tools/image.py` and `tools/font/font.py`
 
 Board options and the serial port are in [.vscode/arduino.yaml](.vscode/arduino.yaml); change `port` to the one your watch shows up on. Keep `USBMode=hwcdc` and `CDCOnBoot=cdc`: the serial log goes over USB.
 
@@ -84,3 +84,11 @@ It needs `uv` and Ubuntu Mono in `~/Library/Fonts`; `❤` comes from macOS's Men
 ```bash
 ./tools/format.sh
 ```
+
+## Line count
+
+```bash
+./tools/cloc.sh
+```
+
+Counts the sketch, `src/` and `tools/` with [`cloc`](https://github.com/AlDanial/cloc) (Homebrew), without `src/generated/`. Extra arguments go to `cloc`, e.g. `--by-file`.
