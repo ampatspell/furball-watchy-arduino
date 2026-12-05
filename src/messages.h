@@ -26,7 +26,7 @@ static const char *const s_messages[] = {
     "Viņi nāk cauri sienām, viss ir slikti.",
     "Mēģini vēlreiz, nākamreiz būs labāk.",
     "Takš uzraksti vēstuli.",
-    "Neņem mani vērā. Vai uzskati par gaišreģi.",
+    "Neņem mani vērā. Vai uzskati mani par gaišreģi.",
     "Ha ha",
     "Un ko tālāk?",
 };
