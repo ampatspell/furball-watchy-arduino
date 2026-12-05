@@ -1,0 +1,14 @@
+{
+  "recommendations": [
+    // Board, port and build options in arduino.yaml
+    "electropol-fr.arduino-vscode-ide",
+    // C/C++ IntelliSense (c_cpp_properties.json)
+    "ms-vscode.cpptools",
+    // Serial log
+    "ms-vscode.vscode-serial-monitor",
+    // cSpell.words in settings.json
+    "streetsidesoftware.code-spell-checker",
+    // workbench.colorTheme in settings.json
+    "azemoh.one-monokai"
+  ]
+}
