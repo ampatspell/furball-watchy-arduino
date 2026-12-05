@@ -16,7 +16,7 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 ### Serial logs
 
-`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases and the accelerometer's events (steps, direction, wrist tilt, tap, double tap), so a monitor opened later shows nothing until one happens.
+`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases and the accelerometer's direction changes, so a monitor opened later shows nothing until one happens.
 
 ## Display
 
@@ -40,7 +40,7 @@ Modules draw text with `src/font/font.h`: `font_draw` for text wrapped in a box,
 
 ## Sleep
 
-`src/base/power.cpp` owns the board's sleep: light sleep only, never deep sleep (it restarts the board and loses RAM), and don't call library functions that sleep (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). The board is awake until nothing happens for `IDLE_MS` (base.cpp): buttons, taps, tilts and turns call `power_wake`, steps don't. Then it's sleeping: at the end of each `base_loop`, `power_sleep` light-sleeps until a button, the accelerometer's interrupt pin, or USB being plugged in; there's no timer wake, so it doesn't light-sleep while the motor vibrates (`vibration_is_playing`), or the motor would stay on until the next wake. RAM, `millis` and the sensors keep going, and the loop runs on after the wake, so state still lives in RAM; most wakes (the accelerometer's, 4 a second) only read the sensor and sleep again. Light sleep cuts off USB, so with USB plugged in the board goes to sleeping but doesn't sleep: the log and uploads keep working, but to see it really sleep, unplug it. The e-paper panel is put to sleep separately (`hibernate()`) after each draw.
+`src/base/power.cpp` owns the board's sleep: light sleep only, never deep sleep (it restarts the board and loses RAM), and don't call library functions that sleep (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). The board is awake until nothing happens for `IDLE_MS` (base.cpp): buttons and turns call `power_wake`; the base doesn't handle steps, tilts or taps, so they don't. Then it's sleeping: at the end of each `base_loop`, `power_sleep` light-sleeps until a button, the accelerometer's interrupt pin, or USB being plugged in; there's no timer wake, so it doesn't light-sleep while the motor vibrates (`vibration_is_playing`), or the motor would stay on until the next wake. RAM, `millis` and the sensors keep going, and the loop runs on after the wake, so state still lives in RAM; most wakes (the accelerometer's, 4 a second) only read the sensor and sleep again. Light sleep cuts off USB, so with USB plugged in the board goes to sleeping but doesn't sleep: the log and uploads keep working, but to see it really sleep, unplug it. The e-paper panel is put to sleep separately (`hibernate()`) after each draw.
 
 ## Code style: modules with opaque types
 
@@ -55,7 +55,7 @@ src/base/display.cpp/.h     DisplayRef, the type of the library's display; displ
 src/base/util.h             logging, guards, MIN/MAX/CLAMP
 src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base logs their presses and releases
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
-src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs them
+src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs only direction changes
 src/base/vibration.cpp/.h   the vibration motor: buzzes and patterns (ms on, off, on, ...) without blocking
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
 src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the toy
