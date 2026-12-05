@@ -10,9 +10,9 @@ typedef struct {
   void *context;          // handed to overlay
 } MessageOptions;
 
-// Text in white on a black screen, wrapped at spaces (and at '\n') to fit, each line centred across the screen and the lines centred
-// top to bottom. At most 8 lines of 64 chars; more is cut off. Draws nothing until message_show. Returns NULL without a
-// display, or if allocation fails. Owned by the app (app.h).
+// Text in white on a black screen in the 10x21 px font (font.h), wrapped at spaces (and at '\n') to fit between 8 px margins, the
+// lines left-aligned and centred top to bottom. At most 8 lines; more is cut off. Draws nothing until message_show. Returns NULL without
+// a display, or if allocation fails. Owned by the app (app.h).
 MessageRef message_init(MessageOptions options);
 
 // Draws the text at the next message_draw, even if it's the one shown. text has to outlive the message (a literal);

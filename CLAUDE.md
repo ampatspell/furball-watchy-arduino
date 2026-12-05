@@ -32,6 +32,12 @@ The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `
 
 The BMA423 is on I2C (`Wire`, pins `WATCHY_V3_SDA`/`SCL`, started by the base). `accelerometer.cpp` uses the library's C driver (`bma423.h`, `struct bma4_dev`) directly, not its `BMA423` class or its global `sensor`; the setup copies `Watchy::_bmaConfig`. It polls every 100 ms; the interrupt status is latched, so events between polls aren't lost. Its events and a FIFO watermark (0.25 s of samples) also raise the interrupt pin (`ACC_INT_1_PIN`, active high, until read), which wakes the board from light sleep; `accelerometer_update` reads everything at once while it's high, or the board would wake again straight away. Taps aren't the sensor's: its tap feature does single or double taps, not both, and in single mode it took a double tap for a step. The sensor queues its samples (200 Hz) in its FIFO, `accelerometer_update` reads them every 20 ms, and a sharp change between two samples is a tap; the thresholds are `ACCELEROMETER_TAP_*` at the top of the file. Don't name a type `Accel`: the library's `bma.h` already has `typedef struct bma4_accel Accel`. If the sensor doesn't answer, the base logs it and goes on without it (`base_get_accelerometer` returns NULL).
 
+## Font
+
+Modules draw text with `src/font/font.h`: `font_draw_text` for one line, `font_wrap_text` and `font_draw_lines` for wrapped text (left, centred or right). The font is antialiased; the panel is black and white, so the font module colours a glyph's pixels where it covers them well and dithers the edges.
+
+`tools/font/font.py` (from the timetable project) renders the glyphs listed in `tools/font/glyphs.txt` in Ubuntu Mono Regular, 20 px, to `tools/font/font-10x21.png`, and writes the same pixels to `src/generated/font_10x21.h`; don't edit either. To add a character, add it to `glyphs.txt` (line breaks and spaces there don't count) and run `./tools/font/font.py`. It needs `uv` and the font in `~/Library/Fonts`. `❤` isn't in Ubuntu Mono: it comes from macOS's Menlo Regular, scaled to the cell's width. The font doesn't have every ASCII character (no `/` or `%`): the font module draws those as `?`. Only `font.cpp` includes the generated file.
+
 ## Sleep
 
 `src/base/power.cpp` owns the board's sleep: light sleep only, never deep sleep (it restarts the board and loses RAM), and don't call library functions that sleep (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). The board is awake until nothing happens for `IDLE_MS` (base.cpp): buttons, taps, tilts and turns call `power_wake`, steps don't. Then it's sleeping: at the end of each `base_loop`, `power_sleep` light-sleeps until a button, the accelerometer's interrupt pin, or USB being plugged in; there's no timer wake, so it doesn't light-sleep while the motor vibrates (`vibration_is_playing`), or the motor would stay on until the next wake. RAM, `millis` and the sensors keep going, and the loop runs on after the wake, so state still lives in RAM; most wakes (the accelerometer's, 4 a second) only read the sensor and sleep again. Light sleep cuts off USB, so with USB plugged in the board goes to sleeping but doesn't sleep: the log and uploads keep working, but to see it really sleep, unplug it. The e-paper panel is put to sleep separately (`hibernate()`) after each draw.
@@ -52,9 +58,11 @@ src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wri
 src/base/vibration.cpp/.h   the vibration motor: buzzes and patterns (ms on, off, on, ...) without blocking
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
 src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the app
-src/message/message.cpp/.h  white text on a black screen, wrapped and centred; owned by the app
+src/font/font.cpp/.h        text in the 10x21 px font (generated/font_10x21.h), dithered into the display's buffer; stateless functions, no init
+src/message/message.cpp/.h  white text on a black screen in the font (font.h), wrapped and left-aligned; owned by the app
 src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the app
-src/generated/              bitmaps made by tools/image.py; each header starts with the command that made it, to run again after a change
+src/generated/              made by tools: bitmaps by tools/image.py (each header starts with the command that made it, to run again after a
+                            change), the font by tools/font/font.py (see Font)
 src/<folder>/<name>.cpp/.h  one feature each
 ```
 
