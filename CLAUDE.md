@@ -34,7 +34,7 @@ The BMA423 is on I2C (`Wire`, pins `WATCHY_V3_SDA`/`SCL`, started by the base). 
 
 ## Font
 
-Modules draw text with `src/font/font.h`: `font_draw_text` for one line, `font_wrap_text` and `font_draw_lines` for wrapped text (left, centred or right). The font is antialiased; the panel is black and white, so the font module colours a glyph's pixels where it covers them well and dithers the edges.
+Modules draw text with `src/font/font.h`: `font_draw` for text wrapped in a box, with the lines aligned in their block and the block aligned in the box; `font_draw_text` for one line; `font_wrap_text`, `font_get_lines_width` and `font_draw_lines` underneath, to lay out lines some other way. The font is antialiased; the panel is black and white, so the font module colours a glyph's pixels where it covers them well and dithers the edges.
 
 `tools/font/font.py` (from the timetable project) renders the glyphs listed in `tools/font/glyphs.txt` in Ubuntu Mono Regular, 20 px, to `tools/font/font-10x21.png`, and writes the same pixels to `src/generated/font_10x21.h`; don't edit either. To add a character, add it to `glyphs.txt` (line breaks and spaces there don't count) and run `./tools/font/font.py`. It needs `uv` and the font in `~/Library/Fonts`. `❤` isn't in Ubuntu Mono: it comes from macOS's Menlo Regular, scaled to the cell's width. The font doesn't have every ASCII character (no `/` or `%`): the font module draws those as `?`. Only `font.cpp` includes the generated file.
 
@@ -59,7 +59,7 @@ src/base/vibration.cpp/.h   the vibration motor: buzzes and patterns (ms on, off
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
 src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the app
 src/font/font.cpp/.h        text in the 10x21 px font (generated/font_10x21.h), dithered into the display's buffer; stateless functions, no init
-src/message/message.cpp/.h  white text on a black screen in the font (font.h), wrapped and left-aligned; owned by the app
+src/message/message.cpp/.h  white text on a black screen in the font (font.h), wrapped, left-aligned in a centred block; owned by the app
 src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the app
 src/generated/              made by tools: bitmaps by tools/image.py (each header starts with the command that made it, to run again after a
                             change), the font by tools/font/font.py (see Font)

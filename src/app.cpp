@@ -4,7 +4,7 @@
 #include "message/message.h"
 #include "sleeping/sleeping.h"
 
-#define APP_MESSAGE "After each hairball, you'll want to eat again."
+#define APP_MESSAGE "Pēc zālēm tu vienmēr dabūsi pieniņu ❤"
 
 #define APP_VIBRATION_FRAMES 5 // the cat's last frames, which it vibrates during; it goes on after them, and the message waits for it
 

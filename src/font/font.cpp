@@ -2,9 +2,10 @@
 #include "../base/util.h"
 #include "../generated/font_10x21.h"
 
-#define FONT_SOLID 128 // coverage (0-255) from which a pixel of a glyph is coloured: the panel has no greys
+#define FONT_SOLID 130 // coverage (0-255) from which a pixel of a glyph is coloured: the panel has no greys
 #define FONT_FAINT 24  // coverage below which it's left alone; between the two it's dithered, so the edges thicken the strokes
 #define FONT_GLYPH_SIZE (FONT_10X21_WIDTH * FONT_10X21_HEIGHT)
+#define FONT_DRAW_MAX_LINES 16 // font_draw's lines, on the stack
 
 static_assert(FONT_WIDTH == FONT_10X21_WIDTH && FONT_HEIGHT == FONT_10X21_HEIGHT && FONT_BASELINE == FONT_10X21_BASELINE,
               "font.h's metrics have to match the generated font");
@@ -77,6 +78,29 @@ static void prv_draw_characters(DisplayRef display, const char *text, const char
     }
     x += FONT_10X21_WIDTH;
     text += length;
+  }
+}
+
+// Where something space px narrower than what it's aligned in starts, from where that starts.
+static int16_t prv_align(int16_t space, FontAlign align) {
+  switch (align) {
+  case FONT_ALIGN_CENTER:
+    return space / 2;
+  case FONT_ALIGN_RIGHT:
+    return space;
+  default:
+    return 0;
+  }
+}
+
+static int16_t prv_align_vertical(int16_t space, FontVerticalAlign align) {
+  switch (align) {
+  case FONT_VERTICAL_ALIGN_CENTER:
+    return space / 2;
+  case FONT_VERTICAL_ALIGN_BOTTOM:
+    return space;
+  default:
+    return 0;
   }
 }
 
@@ -156,6 +180,17 @@ uint8_t font_wrap_text(const char *text, int16_t width, FontLine *lines, uint8_t
   return count;
 }
 
+int16_t font_get_lines_width(const FontLine *lines, uint8_t count) {
+  if (!lines) {
+    return 0;
+  }
+  int16_t width = 0;
+  for (uint8_t i = 0; i < count; i++) {
+    width = MAX(width, lines[i].width);
+  }
+  return width;
+}
+
 void font_draw_lines(DisplayRef display, const FontLine *lines, uint8_t count, int16_t x, int16_t y, int16_t width, FontAlign align,
                      uint16_t color) {
   if (!display || !lines) {
@@ -163,12 +198,21 @@ void font_draw_lines(DisplayRef display, const FontLine *lines, uint8_t count, i
   }
   for (uint8_t i = 0; i < count; i++) {
     const FontLine *line = &lines[i];
-    int16_t line_x = x;
-    if (align == FONT_ALIGN_CENTER) {
-      line_x += (width - line->width) / 2;
-    } else if (align == FONT_ALIGN_RIGHT) {
-      line_x += width - line->width;
-    }
+    int16_t line_x = x + prv_align(width - line->width, align);
     prv_draw_characters(display, line->start, line->start + line->length, line_x, y + i * FONT_HEIGHT, color);
   }
+}
+
+uint8_t font_draw(DisplayRef display, FontDrawOptions options) {
+  if (!display || !options.text) {
+    return 0;
+  }
+  FontLine lines[FONT_DRAW_MAX_LINES];
+  uint8_t max_lines = MIN(MAX(options.height, 0) / FONT_HEIGHT, FONT_DRAW_MAX_LINES);
+  uint8_t count = font_wrap_text(options.text, options.width, lines, max_lines);
+  int16_t block_width = font_get_lines_width(lines, count);
+  int16_t x = options.x + prv_align(options.width - block_width, options.block_align);
+  int16_t y = options.y + prv_align_vertical(options.height - count * FONT_HEIGHT, options.block_vertical_align);
+  font_draw_lines(display, lines, count, x, y, block_width, options.align, options.color);
+  return count;
 }

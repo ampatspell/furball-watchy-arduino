@@ -2,8 +2,7 @@
 #include "../base/util.h"
 #include "../font/font.h"
 
-#define MESSAGE_MARGIN 8    // px on the left and right that the text keeps clear of
-#define MESSAGE_MAX_LINES 8 // more are cut off
+#define MESSAGE_MARGIN 8 // px on every side that the text keeps clear of: leaves room for 8 lines
 
 struct Message {
   DisplayRef display; // not owned
@@ -58,11 +57,17 @@ void message_draw(MessageRef message) {
   display->setFullWindow();
   display->fillScreen(GxEPD_BLACK);
 
-  int16_t width = display->width() - 2 * MESSAGE_MARGIN;
-  FontLine lines[MESSAGE_MAX_LINES];
-  uint8_t count = font_wrap_text(message->text, width, lines, MESSAGE_MAX_LINES);
-  int16_t top = (display->height() - count * FONT_HEIGHT) / 2;
-  font_draw_lines(display, lines, count, MESSAGE_MARGIN, top, width, FONT_ALIGN_LEFT, GxEPD_WHITE);
+  uint8_t count = font_draw(display, FontDrawOptions{
+                                         .text = message->text,
+                                         .x = MESSAGE_MARGIN,
+                                         .y = MESSAGE_MARGIN,
+                                         .width = (int16_t)(display->width() - 2 * MESSAGE_MARGIN),
+                                         .height = (int16_t)(display->height() - 2 * MESSAGE_MARGIN),
+                                         .align = FONT_ALIGN_LEFT,
+                                         .block_align = FONT_ALIGN_CENTER,
+                                         .block_vertical_align = FONT_VERTICAL_ALIGN_CENTER,
+                                         .color = GxEPD_WHITE,
+                                     });
   if (message->overlay) {
     message->overlay(display, message->context);
   }

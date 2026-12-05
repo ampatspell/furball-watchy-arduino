@@ -23,6 +23,12 @@ typedef enum {
   FONT_ALIGN_RIGHT,
 } FontAlign;
 
+typedef enum {
+  FONT_VERTICAL_ALIGN_TOP,
+  FONT_VERTICAL_ALIGN_CENTER,
+  FONT_VERTICAL_ALIGN_BOTTOM,
+} FontVerticalAlign;
+
 // One line of wrapped text: a piece of it, not a copy.
 typedef struct {
   const char *start; // into the text
@@ -36,7 +42,25 @@ typedef struct {
 // NULL text or lines, or no max_lines.
 uint8_t font_wrap_text(const char *text, int16_t width, FontLine *lines, uint8_t max_lines);
 
+// The width of the widest of lines in px: of the block they make. 0 for NULL lines or no count.
+int16_t font_get_lines_width(const FontLine *lines, uint8_t count);
+
 // Draws lines from font_wrap_text in color, FONT_HEIGHT px apart, the first with its top at y, each aligned in the width px from x.
 // Like font_draw_text: the background is left as it is, into the buffer only. No-op for NULL display or lines.
 void font_draw_lines(DisplayRef display, const FontLine *lines, uint8_t count, int16_t x, int16_t y, int16_t width, FontAlign align,
                      uint16_t color);
+
+typedef struct {
+  const char *text;                       // UTF-8; wrapped as by font_wrap_text
+  int16_t x, y;                           // px, the top left of the box
+  int16_t width, height;                  // px, the box: the lines are at most width wide, and as many as fit in height
+  FontAlign align;                        // each line in the block of lines, which is as wide as the widest
+  FontAlign block_align;                  // the block across the box
+  FontVerticalAlign block_vertical_align; // the block from top to bottom of the box
+  uint16_t color;
+} FontDrawOptions;
+
+// Wraps text to the box and draws the lines that fit in it (at most 16), aligned as the options say. The rest of the text is left out;
+// nothing if the box is less than FONT_HEIGHT tall. Like font_draw_text: the background is left as it is, into the buffer only. Returns
+// how many lines it drew. 0 and no-op for NULL display or text.
+uint8_t font_draw(DisplayRef display, FontDrawOptions options);
