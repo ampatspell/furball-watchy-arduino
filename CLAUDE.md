@@ -50,10 +50,10 @@ src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base lo
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
 src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs them
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
-src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, then a black screen; calls did_end after; owned by the app
+src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the app
 src/message/message.cpp/.h  white text on a black screen, wrapped and centred; owned by the app
 src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the app
-src/generated/              bitmaps made by tools/image.py (e.g. uv run tools/image.py <in> src/generated/<name>.h --fill --zoom X,Y,W --frames 17 --ease in --start 188)
+src/generated/              bitmaps made by tools/image.py; each header starts with the command that made it, to run again after a change
 src/<folder>/<name>.cpp/.h  one feature each
 ```
 

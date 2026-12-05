@@ -2,7 +2,7 @@
 #include "../base/util.h"
 #include "../generated/bill_the_cat_ack_zoom.h"
 
-#define FRAME_COUNT (BILL_THE_CAT_ACK_ZOOM_FRAMES + 1) // the zoom, then the black screen
+#define FRAME_COUNT BILL_THE_CAT_ACK_ZOOM_FRAMES // the last one is all black: inside the mouth
 
 struct Cat {
   DisplayRef display; // not owned
@@ -30,13 +30,9 @@ static void prv_sleep_panel(CatRef cat) {
 
 static void prv_draw_frame(DisplayRef display, uint8_t frame) {
   display->setFullWindow();
-  if (frame < BILL_THE_CAT_ACK_ZOOM_FRAMES) {
-    display->fillScreen(GxEPD_WHITE); // behind the bitmap, which sets only its black pixels
-    display->drawBitmap((display->width() - BILL_THE_CAT_ACK_ZOOM_WIDTH) / 2, (display->height() - BILL_THE_CAT_ACK_ZOOM_HEIGHT) / 2,
-                        bill_the_cat_ack_zoom[frame], BILL_THE_CAT_ACK_ZOOM_WIDTH, BILL_THE_CAT_ACK_ZOOM_HEIGHT, GxEPD_BLACK);
-  } else {
-    display->fillScreen(GxEPD_BLACK);
-  }
+  display->fillScreen(GxEPD_WHITE); // behind the bitmap, which sets only its black pixels
+  display->drawBitmap((display->width() - BILL_THE_CAT_ACK_ZOOM_WIDTH) / 2, (display->height() - BILL_THE_CAT_ACK_ZOOM_HEIGHT) / 2,
+                      bill_the_cat_ack_zoom[frame], BILL_THE_CAT_ACK_ZOOM_WIDTH, BILL_THE_CAT_ACK_ZOOM_HEIGHT, GxEPD_BLACK);
 }
 
 CatRef cat_init(CatOptions options) {
