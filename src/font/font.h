@@ -37,9 +37,10 @@ typedef struct {
 } FontLine;
 
 // Splits text (UTF-8) into lines at most width px wide (at least one character), at spaces and at '\n'. The spaces a line breaks at are
-// left out of both lines; a word wider than a line is broken where the line is full. Fills at most max_lines and returns how many:
-// at least 1 (an empty line for ""), the rest of the text is left out. The lines point into text, so it has to outlive them. 0 for
-// NULL text or lines, or no max_lines.
+// left out of both lines; a word wider than a line is broken where the line is full. If the text's last line would be a single word,
+// the word before it moves down to it, unless that would leave the line above with one word or the two don't fit, or a '\n' is between
+// them. Fills at most max_lines and returns how many: at least 1 (an empty line for ""), the rest of the text is left out. The lines point
+// into text, so it has to outlive them. 0 for NULL text or lines, or no max_lines.
 uint8_t font_wrap_text(const char *text, int16_t width, FontLine *lines, uint8_t max_lines);
 
 // The width of the widest of lines in px: of the block they make. 0 for NULL lines or no count.

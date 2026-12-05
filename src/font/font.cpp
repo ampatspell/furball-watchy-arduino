@@ -124,6 +124,60 @@ int16_t font_get_text_width(const char *text) {
   return width;
 }
 
+// How many characters (not bytes) there are from start to end.
+static uint16_t prv_count_characters(const char *start, const char *end) {
+  uint16_t count = 0;
+  while (start < end) {
+    start += prv_get_character_length(start);
+    count++;
+  }
+  return count;
+}
+
+// If the last of lines is a single word, moves the word before it down from the line above, so it isn't left on its own: only if that
+// line is in the same paragraph (no '\n' between them), keeps at least two words, and the two words fit in a line.
+static void prv_avoid_orphan(FontLine *lines, uint8_t count, uint16_t max_characters) {
+  if (count < 2) {
+    return;
+  }
+  FontLine *last = &lines[count - 1];
+  FontLine *previous = &lines[count - 2];
+  if (last->length == 0 || memchr(last->start, ' ', last->length)) {
+    return;
+  }
+  const char *previous_end = previous->start + previous->length;
+  for (const char *c = previous_end; c < last->start; c++) {
+    if (*c != ' ') {
+      return; // a '\n': another paragraph
+    }
+  }
+  const char *word = previous_end; // the start of the previous line's last word
+  while (word > previous->start && word[-1] != ' ') {
+    word--;
+  }
+  const char *kept_end = word; // of what stays on the previous line
+  while (kept_end > previous->start && kept_end[-1] == ' ') {
+    kept_end--;
+  }
+  const char *kept_start = previous->start;
+  while (kept_start < kept_end && *kept_start == ' ') {
+    kept_start++;
+  }
+  if (!memchr(kept_start, ' ', kept_end - kept_start)) {
+    return; // the previous line would be left with one word, or none
+  }
+  const char *last_end = last->start + last->length;
+  uint16_t characters = prv_count_characters(word, last_end);
+  if (characters > max_characters) {
+    return;
+  }
+  previous->length = kept_end - previous->start;
+  previous->width = prv_count_characters(previous->start, kept_end) * FONT_10X21_WIDTH;
+  last->start = word;
+  last->length = last_end - word;
+  last->width = characters * FONT_10X21_WIDTH;
+}
+
 uint8_t font_wrap_text(const char *text, int16_t width, FontLine *lines, uint8_t max_lines) {
   if (!text || !lines || max_lines == 0) {
     return 0;
@@ -174,6 +228,7 @@ uint8_t font_wrap_text(const char *text, int16_t width, FontLine *lines, uint8_t
     if (*p == '\n') {
       p++;
     } else if (!*p) {
+      prv_avoid_orphan(lines, count, max_characters); // only when the text ends on the last line
       break;
     }
   }
