@@ -1,19 +1,23 @@
 # furball-watchy
 
-A sketch for the [Watchy V3](https://watchy.sqfmi.com) (ESP32-S3, 1.54" 200x200 e-paper). Turn the watch face down, then face up: it zooms into a cat's mouth, vibrates, and shows a message:
+A sketch for the [Watchy V3](https://watchy.sqfmi.com) (ESP32-S3, 1.54" 200x200 e-paper). Turn the watch face down, then face up: it zooms into a cat's mouth, vibrates, and shows a message picked at random from [src/messages.h](src/messages.h) (never the same one twice in a row), such as:
 
-> After each hairball, you'll want to eat again.
+> Apetīte rodas pēc spalvu kamola izvemšanas.
 
 ![The zoom](tools/assets/bill_the_cat_ack_zoom.gif)
 
-Turning it face down again stops whatever is playing, and the next face up starts over. In between, the board light-sleeps; a small circle at the top left of the screen shows when it's asleep.
+Turning it face down again stops whatever is playing, and the next face up starts over. In between, the board light-sleeps. To have a small circle at the top left of the screen show when it's asleep, set `TOY_SHOW_SLEEPING` to 1 in [src/toy/toy.cpp](src/toy/toy.cpp).
+
+The back button switches to the messages screen: all the messages, one at a time, with up and down for the previous and the next. Back again returns to the cat.
+
+To add a message, add it to [src/messages.h](src/messages.h). Only characters in the font show (see [Font](#font)); others are drawn as `?`, and `\n` breaks a line.
 
 ## Requirements
 
 - Arduino IDE 2 (its bundled `arduino-cli` is used by the scripts)
 - The `esp32` board package (Espressif), board **ESP32S3 Dev Module** (`esp32:esp32:esp32s3`)
 - The **Watchy** library, which brings in GxEPD2 and Adafruit GFX
-- Optional: `clang-format` (Homebrew) for `tools/format.sh`, and [`uv`](https://docs.astral.sh/uv/) for `tools/image.py`
+- Optional: `clang-format` (Homebrew) for `tools/format.sh`, and [`uv`](https://docs.astral.sh/uv/) for `tools/image.py` and `tools/font/font.py`
 
 Board options and the serial port are in [.vscode/arduino.yaml](.vscode/arduino.yaml); change `port` to the one your watch shows up on. Keep `USBMode=hwcdc` and `CDCOnBoot=cdc`: the serial log goes over USB.
 
@@ -39,13 +43,17 @@ While USB is plugged in, the board never actually sleeps (light sleep would cut 
 
 ```
 furball-watchy.ino  setup() and loop(): start the base and run it
-src/app.*           what the watch does: face down, face up, cat, vibration, message
+src/app.*           what the watch does: the toy, or the messages after the back button
+src/messages.h      the messages' text
 src/base/           the hardware: display, buttons, accelerometer (BMA423), vibration motor, sleep
+src/toy/            face down, face up: the cat, the vibration, a random message, then sleep
 src/cat/            the zoom into the cat's mouth
-src/message/        white text on black, wrapped and centred
+src/messages/       the messages screen, and the random pick for the toy
+src/message/        white text on black, wrapped, in a centred block
+src/font/           text in the 10x21 px font, dithered onto the panel
 src/sleeping/       the circle shown while the board sleeps
-src/generated/      bitmaps made by tools/image.py
-tools/              upload, format and image scripts, and the source image
+src/generated/      bitmaps made by tools/image.py, and the font made by tools/font/font.py
+tools/              upload, format, image and font scripts, and the source image
 ```
 
 The code is C-style C++: modules with opaque `<Name>Ref` types, `_init` / `_deinit` / `_update` / `_draw` functions, and no classes. [CLAUDE.md](CLAUDE.md) has the conventions and the hardware notes (display refreshes, the accelerometer, sleep).
@@ -60,6 +68,16 @@ uv run tools/image.py tools/assets/BillTheCatAck.jpg src/generated/bill_the_cat_
 ```
 
 See the top of [tools/image.py](tools/image.py) for all its options.
+
+## Font
+
+Text is drawn in Ubuntu Mono Regular at 20 px (10x21 px cells), antialiased and dithered for the black and white panel. `tools/font/font.py` renders the characters listed in [tools/font/glyphs.txt](tools/font/glyphs.txt) to `src/generated/font_10x21.h` (and a preview, `tools/font/font-10x21.png`). To add a character, add it to `glyphs.txt` and run:
+
+```bash
+./tools/font/font.py
+```
+
+It needs `uv` and Ubuntu Mono in `~/Library/Fonts`; `❤` comes from macOS's Menlo instead.
 
 ## Formatting
 
