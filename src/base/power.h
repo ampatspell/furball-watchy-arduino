@@ -1,0 +1,49 @@
+#pragma once
+
+#include <Arduino.h>
+
+typedef struct Power *PowerRef; // opaque: struct is only defined in power.cpp
+
+typedef enum {
+  POWER_STATE_AWAKE,    // the loop runs all the time
+  POWER_STATE_SLEEPING, // nothing happened for a while: the board light-sleeps between events
+} PowerState;
+
+typedef void (*PowerHandler)(PowerState state, void *context);
+
+typedef struct {
+  uint32_t idle_ms;        // how long without power_wake before it goes to sleeping; > 0
+  PowerHandler did_change; // on every change of state, from power_wake or power_update; may be NULL
+  void *context;           // passed to did_change
+} PowerOptions;
+
+// When the board sleeps. Awake, the loop runs as usual; after idle_ms without power_wake it goes to sleeping, and
+// power_sleep then light-sleeps the board until a button is pressed, the accelerometer raises its interrupt pin
+// (ACC_INT_1_PIN, high), or USB is plugged in. RAM, millis and the sensors keep going; the code
+// continues after power_sleep. Starts awake. Create only one. Returns NULL for an idle_ms of 0 or if allocation fails.
+// Owned by the base (base.h).
+PowerRef power_init(PowerOptions options);
+
+// Something happened that the user did: back to awake (did_change runs if it was sleeping), and idle_ms starts over.
+// No-op for NULL.
+void power_wake(PowerRef power);
+
+// Call on every loop, before the app draws: goes to sleeping once idle_ms has passed, so the app can draw that before
+// power_sleep. No-op for NULL.
+void power_update(PowerRef power);
+
+// Call at the end of the loop, when nothing needs the CPU: light-sleeps if sleeping and USB isn't plugged in (light
+// sleep drops USB, which would end the serial log and uploads), and returns after the wake. Otherwise waits a few ms.
+// Returns at once if a wake pin is already active, such as a button still held. No-op for NULL.
+void power_sleep(PowerRef power);
+
+// POWER_STATE_AWAKE for NULL.
+PowerState power_get_state(PowerRef power);
+
+// From USB_DET_PIN, read now. false for NULL.
+bool power_is_usb_connected(PowerRef power);
+
+// For logs, e.g. "sleeping". NULL for a value that isn't a PowerState.
+const char *power_get_state_name(PowerState state);
+
+void power_deinit(PowerRef power);

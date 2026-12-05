@@ -4,11 +4,13 @@
 
 #define SERIAL_BAUD 115200
 #define SERIAL_WAIT_MS 2000 // how long to wait on boot for the USB serial monitor, so it gets the first logs
+#define IDLE_MS 10000       // without buttons, taps, tilts or turns, before the board sleeps
 
 struct Base {
   DisplayRef display; // the library's, not owned
   ButtonsRef buttons;
   AccelerometerRef accelerometer; // NULL if the sensor didn't answer: the watch works without it
+  PowerRef power;
   AppRef app;
 };
 
@@ -52,11 +54,13 @@ static DisplayRef prv_display_begin(BaseRef base) {
 static void prv_did_press(ButtonId id, void *context) {
   BaseRef base = (BaseRef)context;
   LOG_INFO("Button %s pressed", buttons_get_name(base->buttons, id));
+  power_wake(base->power);
 }
 
 static void prv_did_release(ButtonId id, void *context) {
   BaseRef base = (BaseRef)context;
   LOG_INFO("Button %s released", buttons_get_name(base->buttons, id));
+  power_wake(base->power);
 }
 
 static void prv_did_change_steps(uint32_t steps, void *context) {
@@ -64,19 +68,33 @@ static void prv_did_change_steps(uint32_t steps, void *context) {
 }
 
 static void prv_did_change_direction(AccelerometerDirection direction, void *context) {
+  BaseRef base = (BaseRef)context;
   LOG_INFO("Accelerometer direction: %s", accelerometer_get_direction_name(direction));
+  power_wake(base->power);
 }
 
 static void prv_did_tilt(void *context) {
+  BaseRef base = (BaseRef)context;
   LOG_INFO("Accelerometer wrist tilt");
+  power_wake(base->power);
 }
 
 static void prv_did_tap(void *context) {
+  BaseRef base = (BaseRef)context;
   LOG_INFO("Accelerometer tap");
+  power_wake(base->power);
 }
 
 static void prv_did_double_tap(void *context) {
+  BaseRef base = (BaseRef)context;
   LOG_INFO("Accelerometer double tap");
+  power_wake(base->power);
+}
+
+static void prv_did_change_power(PowerState state, void *context) {
+  BaseRef base = (BaseRef)context;
+  LOG_INFO("Power: %s%s", power_get_state_name(state),
+           state == POWER_STATE_SLEEPING && power_is_usb_connected(base->power) ? " (but not while on USB)" : "");
 }
 
 BaseRef base_init(void) {
@@ -110,6 +128,13 @@ BaseRef base_init(void) {
       .context = base,
   }); // on failure it has logged why, and the base goes on without it
 
+  base->power = power_init(PowerOptions{
+      .idle_ms = IDLE_MS,
+      .did_change = prv_did_change_power,
+      .context = base,
+  }); // after the buttons and the accelerometer, which set up the pins it wakes on
+  GUARD_INIT(base->power, base_deinit, base);
+
   base->app = app_init(AppOptions{.base = base}); // last: it uses the rest
   GUARD_INIT(base->app, base_deinit, base);
 
@@ -123,9 +148,14 @@ void base_loop(BaseRef base) {
   }
   buttons_update(base->buttons);
   accelerometer_update(base->accelerometer);
+  power_update(base->power); // before the app, so it can show the change before the board sleeps
   app_update(base->app);
   app_draw(base->app);
-  delay(5); // the board never sleeps: let the CPU idle between updates
+  if (accelerometer_is_busy(base->accelerometer)) {
+    delay(5); // a single tap is due soon: don't wait for the next wake
+  } else {
+    power_sleep(base->power); // or waits a few ms when awake
+  }
 }
 
 DisplayRef base_get_display(BaseRef base) {
@@ -140,11 +170,16 @@ AccelerometerRef base_get_accelerometer(BaseRef base) {
   return base ? base->accelerometer : NULL;
 }
 
+PowerRef base_get_power(BaseRef base) {
+  return base ? base->power : NULL;
+}
+
 void base_deinit(BaseRef base) {
   if (!base) {
     return;
   }
   app_deinit(base->app);
+  power_deinit(base->power);
   accelerometer_deinit(base->accelerometer);
   buttons_deinit(base->buttons);
   free(base);

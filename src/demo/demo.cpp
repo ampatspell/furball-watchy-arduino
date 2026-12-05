@@ -5,10 +5,13 @@
 #define DIRECTION_BASELINE 90 // px from the top: just above the middle
 #define TAPS_BASELINE 120
 #define DOUBLE_TAPS_BASELINE 140
+#define POWER_BASELINE 180
 
 struct Demo {
   DisplayRef display;               // not owned
   AccelerometerRef accelerometer;   // not owned, may be NULL
+  PowerRef power;                   // not owned, may be NULL
+  PowerState power_state;           // shown
   AccelerometerDirection direction; // shown
   uint32_t tap_count;               // shown
   uint32_t double_tap_count;        // shown
@@ -30,6 +33,8 @@ DemoRef demo_init(DemoOptions options) {
   ALLOC_REF(DemoRef, demo);
   demo->display = options.display;
   demo->accelerometer = options.accelerometer;
+  demo->power = options.power;
+  demo->power_state = power_get_state(demo->power);
   demo->is_dirty = true;
   return demo;
 }
@@ -41,9 +46,12 @@ void demo_update(DemoRef demo) {
   AccelerometerDirection direction = accelerometer_get_direction(demo->accelerometer);
   uint32_t tap_count = accelerometer_get_tap_count(demo->accelerometer);
   uint32_t double_tap_count = accelerometer_get_double_tap_count(demo->accelerometer);
-  if (direction == demo->direction && tap_count == demo->tap_count && double_tap_count == demo->double_tap_count) {
+  PowerState power_state = power_get_state(demo->power);
+  if (direction == demo->direction && tap_count == demo->tap_count && double_tap_count == demo->double_tap_count &&
+      power_state == demo->power_state) {
     return;
   }
+  demo->power_state = power_state;
   demo->direction = direction;
   demo->tap_count = tap_count;
   demo->double_tap_count = double_tap_count;
@@ -71,14 +79,17 @@ void demo_draw(DemoRef demo) {
     snprintf(text, sizeof(text), "double taps: %lu", (unsigned long)demo->double_tap_count);
     prv_draw_text(display, &FreeMonoBold9pt7b, text, DOUBLE_TAPS_BASELINE);
   }
+  if (demo->power) {
+    prv_draw_text(display, &FreeMonoBold9pt7b, power_get_state_name(demo->power_state), POWER_BASELINE);
+  }
 
   uint32_t start = millis();
   display->display(true); // partial: the base cleared the panel with a full refresh on boot
   display->powerOff();    // before hibernate, or the library takes the panel to be on at the next partial refresh
   display->hibernate();
   // A few ms means the panel isn't getting the commands
-  LOG_INFO("Demo drew %s, %lu taps, %lu double taps in %lu ms", direction_text, (unsigned long)demo->tap_count,
-           (unsigned long)demo->double_tap_count, (unsigned long)(millis() - start));
+  LOG_INFO("Demo drew %s, %lu taps, %lu double taps, %s in %lu ms", direction_text, (unsigned long)demo->tap_count,
+           (unsigned long)demo->double_tap_count, power_get_state_name(demo->power_state), (unsigned long)(millis() - start));
 }
 
 void demo_deinit(DemoRef demo) {

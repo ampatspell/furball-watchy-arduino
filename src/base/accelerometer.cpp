@@ -17,6 +17,7 @@
 #define ACCELEROMETER_FIFO_CHUNK_FRAMES 20 // per I2C read: 120 bytes, Wire's buffer is 128
 #define ACCELEROMETER_FIFO_FULL_FRAMES 160 // of 170 (1 KB): more means it overflowed and dropped the oldest
 #define ACCELEROMETER_FIFO_FLUSH 0xB0      // to BMA4_CMD_ADDR
+#define ACCELEROMETER_FIFO_WAKE_FRAMES 50  // raises the interrupt pin at this many (0.25 s), to wake a sleeping board
 
 struct Accelerometer {
   AccelerometerOptions options;
@@ -126,10 +127,22 @@ static bool prv_configure(AccelerometerRef accelerometer) {
   result |= prv_write(dev->dev_addr, BMA4_FIFO_CONFIG_0_ADDR, &fifo_config_0, 1);
   result |= prv_write(dev->dev_addr, BMA4_FIFO_CONFIG_1_ADDR, &fifo_config_1, 1);
   result |= prv_write(dev->dev_addr, BMA4_CMD_ADDR, &flush, 1);
+  uint16_t watermark = ACCELEROMETER_FIFO_WAKE_FRAMES * ACCELEROMETER_FIFO_FRAME; // in bytes
+  uint8_t watermark_bytes[2] = {(uint8_t)(watermark & 0xFF), (uint8_t)(watermark >> 8)};
+  result |= prv_write(dev->dev_addr, BMA4_FIFO_WTM_0_ADDR, watermark_bytes, 2);
 
   // Latched, so the status register keeps each event until accelerometer_update reads (and clears) it
   result |= bma4_set_interrupt_mode(BMA4_LATCH_MODE, dev);
-  result |= bma423_map_interrupt(BMA4_INTR1_MAP, BMA423_STEP_CNTR_INT | BMA423_TILT_INT, BMA4_ENABLE, dev);
+  // On the interrupt pin (ACC_INT_1_PIN), high until read: wakes the board from light sleep (power.h)
+  struct bma4_int_pin_config pin_config = {
+      .edge_ctrl = BMA4_LEVEL_TRIGGER,
+      .lvl = BMA4_ACTIVE_HIGH,
+      .od = BMA4_PUSH_PULL,
+      .output_en = BMA4_OUTPUT_ENABLE,
+      .input_en = BMA4_INPUT_DISABLE,
+  };
+  result |= bma4_set_int_pin_config(&pin_config, BMA4_INTR1_MAP, dev);
+  result |= bma423_map_interrupt(BMA4_INTR1_MAP, BMA423_STEP_CNTR_INT | BMA423_TILT_INT | BMA4_FIFO_WM_INT, BMA4_ENABLE, dev);
   if (result != BMA4_OK) {
     LOG_ERROR("Accelerometer setup failed (%u)", result);
     return false;
@@ -277,6 +290,7 @@ AccelerometerRef accelerometer_init(AccelerometerOptions options) {
   uint32_t start = millis();
   ALLOC_REF(AccelerometerRef, accelerometer);
   accelerometer->options = options;
+  pinMode(ACC_INT_1_PIN, INPUT); // the sensor drives it
   if (!prv_configure(accelerometer)) {
     accelerometer_deinit(accelerometer);
     return NULL;
@@ -290,14 +304,16 @@ void accelerometer_update(AccelerometerRef accelerometer) {
     return;
   }
   uint32_t now = millis();
-  if (!accelerometer->has_read || now - accelerometer->fifo_read_ms >= ACCELEROMETER_FIFO_POLL_MS) {
+  // Raised: something to read, and it may have woken the board, which would wake again at once if it slept now
+  bool is_raised = digitalRead(ACC_INT_1_PIN) == HIGH;
+  if (is_raised || !accelerometer->has_read || now - accelerometer->fifo_read_ms >= ACCELEROMETER_FIFO_POLL_MS) {
     accelerometer->fifo_read_ms = now;
     prv_read_fifo(accelerometer, now);
   }
   if (accelerometer->has_pending_tap && now - accelerometer->pending_tap_ms > ACCELEROMETER_DOUBLE_TAP_MS) {
     prv_fire_single_tap(accelerometer); // no second tap came
   }
-  if (accelerometer->has_read && now - accelerometer->read_ms < ACCELEROMETER_POLL_MS) {
+  if (!is_raised && accelerometer->has_read && now - accelerometer->read_ms < ACCELEROMETER_POLL_MS) {
     return;
   }
   accelerometer->has_read = true;
@@ -317,6 +333,10 @@ AccelerometerDirection accelerometer_get_direction(AccelerometerRef acceleromete
 
 uint32_t accelerometer_get_steps(AccelerometerRef accelerometer) {
   return accelerometer ? accelerometer->steps : 0;
+}
+
+bool accelerometer_is_busy(AccelerometerRef accelerometer) {
+  return accelerometer ? accelerometer->has_pending_tap : false;
 }
 
 uint32_t accelerometer_get_tap_count(AccelerometerRef accelerometer) {
