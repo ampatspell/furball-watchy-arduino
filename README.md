@@ -38,7 +38,7 @@ While USB is plugged in, the board never actually sleeps (light sleep would cut 
 ## Layout
 
 ```
-watchy.ino          setup() and loop(): start the base and run it
+furball-watchy.ino  setup() and loop(): start the base and run it
 src/app.*           what the watch does: face down, face up, cat, vibration, message
 src/base/           the hardware: display, buttons, accelerometer (BMA423), vibration motor, sleep
 src/cat/            the zoom into the cat's mouth

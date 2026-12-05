@@ -41,7 +41,7 @@ The BMA423 is on I2C (`Wire`, pins `WATCHY_V3_SDA`/`SCL`, started by the base). 
 Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`), adapted to Arduino. Write C-style code in C++ files (the Watchy library is C++, so modules are `.cpp`).
 
 ```
-watchy.ino                  #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
+furball-watchy.ino          #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
 src/app.cpp/.h              what the watch does: face down, then face up plays the cat, vibrates and shows a message, then sleeps; owns the features
 src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the vibration, the power and the app
 src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
@@ -132,6 +132,6 @@ void ticker_deinit(TickerRef ticker) {
 
 ### Formatting
 
-Run `./tools/format.sh` after changing code: it runs `clang-format` (from Homebrew) on `watchy.ino` and everything in `src/`.
+Run `./tools/format.sh` after changing code: it runs `clang-format` (from Homebrew) on `furball-watchy.ino` and everything in `src/`.
 
 `.clang-format`: LLVM base, `IndentWidth: 2`, `UseTab: Never`, `PointerAlignment: Right`, `ColumnLimit: 140`, `AllowShortFunctionsOnASingleLine: None`.

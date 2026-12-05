@@ -1,4 +1,4 @@
-sketch: watchy.ino
+sketch: furball-watchy.ino
 output: build
 configuration: JTAGAdapter=default,PSRAM=disabled,FlashMode=qio,FlashSize=8M,LoopCore=1,EventsCore=1,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,PartitionScheme=default,CPUFreq=240,UploadSpeed=921600,DebugLevel=none,EraseFlash=none,ZigbeeMode=default
 board: esp32:esp32:esp32s3

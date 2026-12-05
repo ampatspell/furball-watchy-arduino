@@ -9,7 +9,8 @@
 typedef struct Base *BaseRef; // opaque: struct is only defined in base.cpp
 
 // The foundation: sets up Serial, the display and I2C, owns the buttons, the accelerometer, the vibration, the power and the app. Create
-// only one; returns NULL if allocation fails. Owned by the sketch (watchy.ino): setup() creates it, and it lives as long as the board runs.
+// only one; returns NULL if allocation fails. Owned by the sketch (furball-watchy.ino): setup() creates it, and it lives as long as the
+// board runs.
 BaseRef base_init(void);
 
 // Call from loop(). Updates the buttons, the accelerometer, the vibration and the power, updates and draws the app, then sleeps if
