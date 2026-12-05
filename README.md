@@ -4,7 +4,7 @@ A sketch for the [Watchy V3](https://watchy.sqfmi.com) (ESP32-S3, 1.54" 200x200 
 
 > Apetīte rodas pēc spalvu kamola izvemšanas.
 
-![The zoom](tools/assets/bill_the_cat_ack_zoom.gif)
+![The watch: face down, face up, the zoom and a message](src/assets/IMG_5221.gif)
 
 Turning it face down again stops whatever is playing, and the next face up starts over. In between, the board light-sleeps. To have a small circle at the top left of the screen show when it's asleep, set `TOY_SHOW_SLEEPING` to 1 in [src/toy/toy.cpp](src/toy/toy.cpp).
 
