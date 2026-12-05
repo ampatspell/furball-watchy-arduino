@@ -5,4 +5,5 @@
 static const char *const s_messages[] = {
     "Pēc zālēm tu vienmēr dabūsi pieniņu ❤",
     "Apetīte rodas pēc spalvu kamola izvemšanas",
+    "Tevi drīz kaitinās autobusa blakussēdētājs",
 };
