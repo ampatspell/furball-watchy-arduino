@@ -28,6 +28,10 @@ void cat_stop(CatRef cat);
 // True from cat_play until the last frame is drawn and did_end has run, or cat_stop. False for NULL.
 bool cat_is_playing(CatRef cat);
 
+// How many frames are still to be drawn while it plays, the one drawing now included; 0 once the last one is drawn, when it doesn't
+// play, or for NULL.
+uint8_t cat_get_frames_left(CatRef cat);
+
 // Draws the last frame drawn again at the next cat_draw, also when it doesn't play (the screen still shows it), e.g. to change the
 // overlay. No-op for NULL or if no frame was drawn yet.
 void cat_redraw(CatRef cat);

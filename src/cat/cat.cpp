@@ -73,6 +73,13 @@ bool cat_is_playing(CatRef cat) {
   return cat && cat->is_playing;
 }
 
+uint8_t cat_get_frames_left(CatRef cat) {
+  if (!cat || !cat->is_playing) {
+    return 0;
+  }
+  return FRAME_COUNT - cat->frame - (cat->is_drawn ? 1 : 0);
+}
+
 void cat_update(CatRef cat) {
   if (!cat || !cat->is_playing || !cat->is_drawn) {
     return;

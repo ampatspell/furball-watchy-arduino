@@ -34,7 +34,7 @@ The BMA423 is on I2C (`Wire`, pins `WATCHY_V3_SDA`/`SCL`, started by the base). 
 
 ## Sleep
 
-`src/base/power.cpp` owns the board's sleep: light sleep only, never deep sleep (it restarts the board and loses RAM), and don't call library functions that sleep (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). The board is awake until nothing happens for `IDLE_MS` (base.cpp): buttons, taps, tilts and turns call `power_wake`, steps don't. Then it's sleeping: at the end of each `base_loop`, `power_sleep` light-sleeps until a button, the accelerometer's interrupt pin, or USB being plugged in; there's no timer wake. RAM, `millis` and the sensors keep going, and the loop runs on after the wake, so state still lives in RAM; most wakes (the accelerometer's, 4 a second) only read the sensor and sleep again. Light sleep cuts off USB, so with USB plugged in the board goes to sleeping but doesn't sleep: the log and uploads keep working, but to see it really sleep, unplug it. The e-paper panel is put to sleep separately (`hibernate()`) after each draw.
+`src/base/power.cpp` owns the board's sleep: light sleep only, never deep sleep (it restarts the board and loses RAM), and don't call library functions that sleep (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). The board is awake until nothing happens for `IDLE_MS` (base.cpp): buttons, taps, tilts and turns call `power_wake`, steps don't. Then it's sleeping: at the end of each `base_loop`, `power_sleep` light-sleeps until a button, the accelerometer's interrupt pin, or USB being plugged in; there's no timer wake, so it doesn't light-sleep while the motor vibrates (`vibration_is_playing`), or the motor would stay on until the next wake. RAM, `millis` and the sensors keep going, and the loop runs on after the wake, so state still lives in RAM; most wakes (the accelerometer's, 4 a second) only read the sensor and sleep again. Light sleep cuts off USB, so with USB plugged in the board goes to sleeping but doesn't sleep: the log and uploads keep working, but to see it really sleep, unplug it. The e-paper panel is put to sleep separately (`hibernate()`) after each draw.
 
 ## Code style: modules with opaque types
 
@@ -42,13 +42,14 @@ Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`
 
 ```
 watchy.ino                  #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
-src/app.cpp/.h              what the watch does: face down, then face up plays the cat and shows a message, then sleeps; owns the features
-src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the power and the app
+src/app.cpp/.h              what the watch does: face down, then face up plays the cat, vibrates and shows a message, then sleeps; owns the features
+src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the vibration, the power and the app
 src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
 src/base/util.h             logging, guards, MIN/MAX/CLAMP
 src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base logs their presses and releases
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
 src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs them
+src/base/vibration.cpp/.h   the vibration motor: buzzes and patterns (ms on, off, on, ...) without blocking
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
 src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the app
 src/message/message.cpp/.h  white text on a black screen, wrapped and centred; owned by the app
@@ -125,7 +126,7 @@ void ticker_deinit(TickerRef ticker) {
 - Call handlers only if non-NULL: `if (x->handler) x->handler(..., x->context);`
 - Static functions use `prv_`, file-level statics use `s_`.
 - Global hardware/services (display, buttons, accelerometer, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`Base`, `App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
-- Arduino has no event loop: modules that need time get a `<name>_update(ref)`, which drives their handlers. `base_loop` calls `buttons_update`, `accelerometer_update`, `power_update`, `app_update` (state and input, no drawing), `app_draw` and then `power_sleep`; the app passes on to its features' `<name>_update` and `<name>_draw`.
+- Arduino has no event loop: modules that need time get a `<name>_update(ref)`, which drives their handlers. `base_loop` calls `buttons_update`, `accelerometer_update`, `vibration_update`, `power_update`, `app_update` (state and input, no drawing), `app_draw` and then `power_sleep`; the app passes on to its features' `<name>_update` and `<name>_draw`.
 - `<name>_draw` runs on every loop, so it returns early unless something changed (`is_dirty`, set at init and on a change): a full refresh blocks for about 2 s. A press can start and end during a refresh, so `buttons_is_pressed` alone misses quick ones: use the handlers or compare `buttons_get_press_count`.
 - The sketch creates `Base`, which creates `App`, which creates the features. `Base` holds the hardware refs, `App` the features' refs; each converts between its modules in its handlers. Deinit in reverse order of init.
 

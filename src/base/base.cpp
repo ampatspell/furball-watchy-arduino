@@ -10,6 +10,7 @@ struct Base {
   DisplayRef display; // the library's, not owned
   ButtonsRef buttons;
   AccelerometerRef accelerometer; // NULL if the sensor didn't answer: the watch works without it
+  VibrationRef vibration;
   PowerRef power;
   AppRef app;
 };
@@ -23,10 +24,11 @@ static void prv_serial_begin(void) {
 }
 
 // Called over and over while the panel is busy, which blocks the loop: keeps reading the buttons, so presses made
-// during a refresh aren't missed.
+// during a refresh aren't missed, and turns the motor off on time.
 static void prv_display_is_busy(const void *context) {
   BaseRef base = (BaseRef)context;
   buttons_update(base->buttons);
+  vibration_update(base->vibration);
   delay(1);
 }
 
@@ -128,6 +130,9 @@ BaseRef base_init(void) {
       .context = base,
   }); // on failure it has logged why, and the base goes on without it
 
+  base->vibration = vibration_init();
+  GUARD_INIT(base->vibration, base_deinit, base);
+
   base->power = power_init(PowerOptions{
       .idle_ms = IDLE_MS,
       .did_change = prv_did_change_power,
@@ -148,11 +153,14 @@ void base_loop(BaseRef base) {
   }
   buttons_update(base->buttons);
   accelerometer_update(base->accelerometer);
+  vibration_update(base->vibration);
   power_update(base->power); // before the app, so it can show the change before the board sleeps
   app_update(base->app);
   app_draw(base->app);
   if (accelerometer_is_busy(base->accelerometer)) {
     delay(5); // a single tap is due soon: don't wait for the next wake
+  } else if (vibration_is_playing(base->vibration)) {
+    delay(5); // nothing would wake the board to turn the motor off on time
   } else {
     power_sleep(base->power); // or waits a few ms when awake
   }
@@ -170,6 +178,10 @@ AccelerometerRef base_get_accelerometer(BaseRef base) {
   return base ? base->accelerometer : NULL;
 }
 
+VibrationRef base_get_vibration(BaseRef base) {
+  return base ? base->vibration : NULL;
+}
+
 PowerRef base_get_power(BaseRef base) {
   return base ? base->power : NULL;
 }
@@ -180,6 +192,7 @@ void base_deinit(BaseRef base) {
   }
   app_deinit(base->app);
   power_deinit(base->power);
+  vibration_deinit(base->vibration);
   accelerometer_deinit(base->accelerometer);
   buttons_deinit(base->buttons);
   free(base);

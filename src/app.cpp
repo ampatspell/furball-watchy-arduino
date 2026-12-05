@@ -6,10 +6,16 @@
 
 #define APP_MESSAGE "After each hairball, you'll want to eat again."
 
+#define APP_VIBRATION_FRAMES 5 // the cat's last frames, which it vibrates during; it goes on after them, and the message waits for it
+
+// ms on, off, on, ...: 2 s of buzzes that get longer and closer together, then one long one
+static const uint16_t s_epic_vibration[] = {100, 120, 100, 100, 150, 80, 200, 60, 300, 40, 750};
+
 typedef enum {
   APP_PHASE_WAITING, // for face down
   APP_PHASE_ARMED,   // has been face down: waiting for face up
-  APP_PHASE_CAT,     // the cat plays
+  APP_PHASE_CAT,     // the cat plays; it starts to vibrate before the last frames
+  APP_PHASE_BUZZ,    // the cat has ended: the message waits for the vibration to end
   APP_PHASE_DONE,    // the message is shown: waiting for face down
 } AppPhase;
 
@@ -25,6 +31,7 @@ struct App {
   MessageRef message;
   SleepingRef sleeping;
   AppPhase phase;
+  bool did_vibrate;                 // in this play of the cat
   AppScreen screen;                 // what the panel shows under the circle
   PowerState power_state;           // as of the last update
   AccelerometerDirection direction; // as of the last update
@@ -71,6 +78,7 @@ static void prv_follow(AppRef app) {
     if (app->phase == APP_PHASE_CAT) {
       cat_stop(app->cat);
     }
+    vibration_stop(base_get_vibration(app->base));
     message_hide(app->message);
     app->phase = APP_PHASE_ARMED;
     LOG_INFO("App: armed");
@@ -84,14 +92,28 @@ static void prv_follow(AppRef app) {
   case APP_PHASE_ARMED:
     if (did_turn && direction == ACCELEROMETER_DIRECTION_FACE_UP) {
       cat_play(app->cat);
+      app->did_vibrate = false;
       app->screen = APP_SCREEN_CAT;
       app->phase = APP_PHASE_CAT;
       LOG_INFO("App: playing the cat");
     }
     break;
   case APP_PHASE_CAT:
+    if (!app->did_vibrate && cat_get_frames_left(app->cat) <= APP_VIBRATION_FRAMES) {
+      vibration_play(base_get_vibration(app->base),
+                     VibrationPattern{.durations = s_epic_vibration, .count = sizeof(s_epic_vibration) / sizeof(s_epic_vibration[0])});
+      app->did_vibrate = true;
+      LOG_INFO("App: vibrating");
+    }
     if (cat_is_playing(app->cat)) {
       power_wake(power); // not asleep between frames
+      break;
+    }
+    app->phase = APP_PHASE_BUZZ;
+    break;
+  case APP_PHASE_BUZZ:
+    if (vibration_is_playing(base_get_vibration(app->base))) {
+      power_wake(power);
       break;
     }
     message_show(app->message, APP_MESSAGE);
