@@ -9,5 +9,6 @@
   },
   "search.exclude": {
     "build": true
-  }
+  },
+  "workbench.colorTheme": "One Monokai"
 }
