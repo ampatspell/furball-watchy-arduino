@@ -130,8 +130,7 @@ void cat_draw(CatRef cat) {
   }
   cat->drawn_frame = frame;
   cat->needs_redraw = false;
-  LOG_INFO("Cat drew frame %u of %u in %lu ms (%lu ms to put the panel to sleep)", frame + 1, FRAME_COUNT,
-           (unsigned long)(refreshed - start), (unsigned long)(millis() - refreshed));
+  LOG_INFO("Cat drew frame %u of %u in %lu ms", frame + 1, FRAME_COUNT, (unsigned long)(refreshed - start));
 }
 
 void cat_deinit(CatRef cat) {

@@ -65,31 +65,9 @@ static void prv_did_release(ButtonId id, void *context) {
   power_wake(base->power);
 }
 
-static void prv_did_change_steps(uint32_t steps, void *context) {
-  LOG_INFO("Accelerometer steps: %lu", (unsigned long)steps);
-}
-
 static void prv_did_change_direction(AccelerometerDirection direction, void *context) {
   BaseRef base = (BaseRef)context;
   LOG_INFO("Accelerometer direction: %s", accelerometer_get_direction_name(direction));
-  power_wake(base->power);
-}
-
-static void prv_did_tilt(void *context) {
-  BaseRef base = (BaseRef)context;
-  LOG_INFO("Accelerometer wrist tilt");
-  power_wake(base->power);
-}
-
-static void prv_did_tap(void *context) {
-  BaseRef base = (BaseRef)context;
-  LOG_INFO("Accelerometer tap");
-  power_wake(base->power);
-}
-
-static void prv_did_double_tap(void *context) {
-  BaseRef base = (BaseRef)context;
-  LOG_INFO("Accelerometer double tap");
   power_wake(base->power);
 }
 
@@ -121,11 +99,7 @@ BaseRef base_init(void) {
   base->accelerometer = accelerometer_init(AccelerometerOptions{
       .handlers =
           AccelerometerHandlers{
-              .did_change_steps = prv_did_change_steps,
               .did_change_direction = prv_did_change_direction,
-              .did_tilt = prv_did_tilt,
-              .did_tap = prv_did_tap,
-              .did_double_tap = prv_did_double_tap,
           },
       .context = base,
   }); // on failure it has logged why, and the base goes on without it
