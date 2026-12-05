@@ -48,8 +48,8 @@ Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`
 
 ```
 furball-watchy.ino          #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
-src/app.cpp/.h              what the watch does: face down, then face up plays the cat, vibrates and shows a message, then sleeps; owns the features
-src/messages.h              the messages the app picks from at random, never the same twice in a row; only app.cpp includes it
+src/app.cpp/.h              what the watch does: the toy, or the messages after the back button (back again: the toy); owns both
+src/messages.h              the messages: the toy picks one at random (never the same twice in a row), the messages screen goes through them; only messages/messages.cpp includes it
 src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the vibration, the power and the app
 src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
 src/base/util.h             logging, guards, MIN/MAX/CLAMP
@@ -58,10 +58,12 @@ src/base/button.cpp/.h      one debounced push button; owned by the buttons
 src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs them
 src/base/vibration.cpp/.h   the vibration motor: buzzes and patterns (ms on, off, on, ...) without blocking
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
-src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the app
+src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the toy
 src/font/font.cpp/.h        text in the 10x21 px font (generated/font_10x21.h), dithered into the display's buffer; stateless functions, no init
-src/message/message.cpp/.h  white text on a black screen in the font (font.h), wrapped, left-aligned in a centred block; owned by the app
-src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the app
+src/message/message.cpp/.h  white text on a black screen in the font (font.h), wrapped, left-aligned in a centred block; owned by the toy and by the messages, one each
+src/messages/messages.cpp/.h  one message at a time (message.h), up and down for the previous and the next; messages_get_random and messages_get_text for the others; owned by the app
+src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the toy
+src/toy/toy.cpp/.h          face down, then face up plays the cat, vibrates and shows a message, then sleeps; toy_stop when the messages take over; owns the cat, the message, the sleeping; gets the messages from the app; owned by the app
 src/generated/              made by tools: bitmaps by tools/image.py (each header starts with the command that made it, to run again after a
                             change), the font by tools/font/font.py (see Font)
 src/<folder>/<name>.cpp/.h  one feature each

@@ -15,7 +15,7 @@ typedef struct {
 
 // Plays a zoom into the cat's mouth (src/generated/bill_the_cat_ack_zoom.h, 200x200: each frame covers the whole screen), ending all
 // black inside it: one frame per cat_draw.
-// Draws nothing until cat_play. Returns NULL without a display, or if allocation fails. Owned by the app (app.h).
+// Draws nothing until cat_play. Returns NULL without a display, or if allocation fails. Owned by the toy (toy.h).
 CatRef cat_init(CatOptions options);
 
 // Starts the animation from its first frame, also while it plays. No-op for NULL.

@@ -10,7 +10,7 @@ typedef struct {
 
 // Shows that the board sleeps: a black circle with a white border at the top left. Other modules draw it on top of their screen with
 // sleeping_overlay; sleeping_draw draws it on its own when nothing else did. Starts hidden. Returns NULL without a display, or if
-// allocation fails. Owned by the app (app.h).
+// allocation fails. Owned by the toy (toy.h).
 SleepingRef sleeping_init(SleepingOptions options);
 
 // Shows or hides the circle. On a real change it has to be drawn: by a module's sleeping_overlay, or else by sleeping_draw. No-op for
