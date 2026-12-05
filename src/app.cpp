@@ -6,10 +6,12 @@
 
 #define APP_MESSAGE "Pēc zālēm tu vienmēr dabūsi pieniņu ❤"
 
+#define APP_SHOW_SLEEPING 0 // 1: the circle at the top left while the board sleeps; 0: never shown
+
 #define APP_VIBRATION_FRAMES 5 // the cat's last frames, which it vibrates during; it goes on after them, and the message waits for it
 
 // ms on, off, on, ...: 2 s of buzzes that get longer and closer together, then one long one
-static const uint16_t s_epic_vibration[] = {100, 120, 100, 100, 150, 80, 200, 60, 300, 40, 750};
+static const uint16_t s_epic_vibration[] = {100, 120, 100, 100, 150, 80, 200, 60, 300, 40, 550};
 
 typedef enum {
   APP_PHASE_WAITING, // for face down
@@ -127,6 +129,9 @@ static void prv_follow(AppRef app) {
 
 // Shows the circle while the board sleeps; to take it away, the screen under it is drawn again.
 static void prv_follow_power(AppRef app) {
+  if (!APP_SHOW_SLEEPING) {
+    return;
+  }
   PowerState power_state = power_get_state(base_get_power(app->base));
   if (power_state == app->power_state) {
     return;
