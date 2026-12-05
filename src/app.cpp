@@ -2,9 +2,8 @@
 #include "base/util.h"
 #include "cat/cat.h"
 #include "message/message.h"
+#include "messages.h"
 #include "sleeping/sleeping.h"
-
-#define APP_MESSAGE "Pēc zālēm tu vienmēr dabūsi pieniņu ❤"
 
 #define APP_SHOW_SLEEPING 0 // 1: the circle at the top left while the board sleeps; 0: never shown
 
@@ -37,12 +36,30 @@ struct App {
   AppScreen screen;                 // what the panel shows under the circle
   PowerState power_state;           // as of the last update
   AccelerometerDirection direction; // as of the last update
+  int message_index;                // in s_messages, of the last message shown; -1 before the first
 };
+
+// A random message from messages.h, other than the last one shown (unless there's only one).
+static const char *prv_next_message(AppRef app) {
+  int count = sizeof(s_messages) / sizeof(s_messages[0]);
+  int index;
+  if (count < 2 || app->message_index < 0) {
+    index = esp_random() % count;
+  } else {
+    index = esp_random() % (count - 1); // one of the others: skips over the last one
+    if (index >= app->message_index) {
+      index++;
+    }
+  }
+  app->message_index = index;
+  return s_messages[index];
+}
 
 AppRef app_init(AppOptions options) {
   GUARD_OPTIONS(options.base, "App needs a base");
   ALLOC_REF(AppRef, app);
   app->base = options.base;
+  app->message_index = -1;
   app->phase = APP_PHASE_WAITING;
   app->direction = ACCELEROMETER_DIRECTION_UNKNOWN;
   app->screen = APP_SCREEN_BLANK;
@@ -118,7 +135,7 @@ static void prv_follow(AppRef app) {
       power_wake(power);
       break;
     }
-    message_show(app->message, APP_MESSAGE);
+    message_show(app->message, prv_next_message(app));
     app->screen = APP_SCREEN_MESSAGE;
     power_rest(power); // the message is drawn before the board sleeps
     app->phase = APP_PHASE_DONE;
