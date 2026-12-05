@@ -3,5 +3,5 @@ BasedOnStyle: LLVM
 IndentWidth: 2
 UseTab: Never
 PointerAlignment: Right
-ColumnLimit: 120
+ColumnLimit: 140
 AllowShortFunctionsOnASingleLine: None

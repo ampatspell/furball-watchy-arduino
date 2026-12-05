@@ -16,7 +16,7 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 ### Serial logs
 
-`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases, so a monitor opened later shows nothing until one is pressed.
+`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases and the accelerometer's events (steps, direction, wrist tilt, tap, double tap), so a monitor opened later shows nothing until one happens.
 
 ## Display
 
@@ -24,8 +24,12 @@ The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `
 
 - `base_init` sets its own `epd2.setBusyCallback` before `initWatchy()`; keep it. It runs while a refresh blocks the loop and keeps reading the buttons, so button handlers can run in the middle of a draw and mustn't draw. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
-- A partial refresh (`display(true)`) is faster and doesn't flash; the first draw after boot has to be a full one.
+- A partial refresh (`display(true)`) is faster and doesn't flash; the first draw after boot has to be a full one, so `base_init` clears the panel with one right after `initWatchy()`, and modules draw with partial refreshes.
 - `hibernate()` puts the panel to sleep after drawing; the picture stays. Call `powerOff()` first: after a partial refresh the library otherwise takes the sleeping panel to be on, and the next partial refresh goes nowhere.
+
+## Accelerometer
+
+The BMA423 is on I2C (`Wire`, pins `WATCHY_V3_SDA`/`SCL`, started by the base). `accelerometer.cpp` uses the library's C driver (`bma423.h`, `struct bma4_dev`) directly, not its `BMA423` class or its global `sensor`; the setup copies `Watchy::_bmaConfig`. It polls every 100 ms instead of using the interrupt pin; the interrupt status is latched, so events between polls aren't lost. Taps aren't the sensor's: its tap feature does single or double taps, not both, and in single mode it took a double tap for a step. The sensor queues its samples (200 Hz) in its FIFO, `accelerometer_update` reads them every 20 ms, and a sharp change between two samples is a tap; the thresholds are `ACCELEROMETER_TAP_*` at the top of the file. Don't name a type `Accel`: the library's `bma.h` already has `typedef struct bma4_accel Accel`. If the sensor doesn't answer, the base logs it and goes on without it (`base_get_accelerometer` returns NULL).
 
 ## No sleep
 
@@ -43,7 +47,8 @@ src/base/display.h          DisplayRef, the type of the library's display
 src/base/util.h             logging, guards, MIN/MAX/CLAMP
 src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base logs their presses and releases
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
-src/demo/demo.cpp/.h        shows "Watchy" and the pressed buttons; owned by the app
+src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs them
+src/demo/demo.cpp/.h        shows the direction the watch faces and the tap counts; owned by the app
 src/<folder>/<name>.cpp/.h  one feature each
 ```
 
@@ -114,8 +119,8 @@ void ticker_deinit(TickerRef ticker) {
 - Setters return early when the value is unchanged; state setters call their change handler only on a real change.
 - Call handlers only if non-NULL: `if (x->handler) x->handler(..., x->context);`
 - Static functions use `prv_`, file-level statics use `s_`.
-- Global hardware/services (display, buttons, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`Base`, `App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
-- Arduino has no event loop: modules that need time get a `<name>_update(ref)`, which drives their handlers. `base_loop` calls `buttons_update`, `app_update` (state and input, no drawing) and `app_draw`; the app passes on to its features' `<name>_update` and `<name>_draw`.
+- Global hardware/services (display, buttons, accelerometer, RTC) get one owning module. Modules keep no `static s_<name>` instance and don't refuse a second `_init`: its owner (`Base`, `App`, or the module it belongs to) creates it once and holds the only ref; say "create only one" in the header when a second would clash.
+- Arduino has no event loop: modules that need time get a `<name>_update(ref)`, which drives their handlers. `base_loop` calls `buttons_update`, `accelerometer_update`, `app_update` (state and input, no drawing) and `app_draw`; the app passes on to its features' `<name>_update` and `<name>_draw`.
 - `<name>_draw` runs on every loop, so it returns early unless something changed (`is_dirty`, set at init and on a change): a full refresh blocks for about 2 s. A press can start and end during a refresh, so `buttons_is_pressed` alone misses quick ones: use the handlers or compare `buttons_get_press_count`.
 - The sketch creates `Base`, which creates `App`, which creates the features. `Base` holds the hardware refs, `App` the features' refs; each converts between its modules in its handlers. Deinit in reverse order of init.
 

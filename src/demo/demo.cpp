@@ -1,49 +1,19 @@
 #include "demo.h"
 #include "../base/util.h"
-#include <Fonts/FreeMonoBold18pt7b.h> // after Watchy.h (from display.h), which brings in the GFX library it belongs to
-#include <Fonts/FreeMonoBold9pt7b.h>
+#include <Fonts/FreeMonoBold9pt7b.h> // after Watchy.h (from display.h), which brings in the GFX library it belongs to
 
-#define TITLE_TEXT "Watchy"
-#define TITLE_BASELINE 107   // px from the top; centres the title
-#define BUTTONS_BASELINE 150 // px from the top
-#define RELEASED_MS 1000     // how long names stay on screen after release; a tap is over before its name is drawn
-#define BUTTONS_TEXT_SIZE 32 // fits every name with spaces between; on screen too, in the 9 pt font
+#define DIRECTION_BASELINE 90 // px from the top: just above the middle
+#define TAPS_BASELINE 120
+#define DOUBLE_TAPS_BASELINE 140
 
 struct Demo {
-  DisplayRef display;                     // not owned
-  ButtonsRef buttons;                     // not owned
-  uint32_t press_counts[BUTTON_ID_COUNT]; // at the last update
-  uint32_t pressed;                       // the buttons shown, a bit for each ButtonId
-  uint32_t shown_ms;                      // when they were last pressed or drawn
-  bool is_dirty;                          // has to be drawn
-  bool has_drawn;                         // the first draw is a full refresh, the rest are partial
+  DisplayRef display;               // not owned
+  AccelerometerRef accelerometer;   // not owned, may be NULL
+  AccelerometerDirection direction; // shown
+  uint32_t tap_count;               // shown
+  uint32_t double_tap_count;        // shown
+  bool is_dirty;                    // has to be drawn
 };
-
-// The buttons held down or pressed since the last call, a bit for each ButtonId.
-static uint32_t prv_take_pressed(DemoRef demo) {
-  uint32_t pressed = 0;
-  for (int i = 0; i < BUTTON_ID_COUNT; i++) {
-    uint32_t count = buttons_get_press_count(demo->buttons, (ButtonId)i);
-    if (count != demo->press_counts[i] || buttons_is_pressed(demo->buttons, (ButtonId)i)) {
-      pressed |= 1u << i;
-    }
-    demo->press_counts[i] = count;
-  }
-  return pressed;
-}
-
-// Writes the names of the pressed buttons with spaces between, e.g. "menu up"; empty if none.
-static void prv_get_buttons_text(DemoRef demo, char *text, size_t size) {
-  text[0] = '\0';
-  for (int i = 0; i < BUTTON_ID_COUNT; i++) {
-    if (demo->pressed & (1u << i)) {
-      if (text[0]) {
-        strlcat(text, " ", size);
-      }
-      strlcat(text, buttons_get_name(demo->buttons, (ButtonId)i), size);
-    }
-  }
-}
 
 // Centred across the display.
 static void prv_draw_text(DisplayRef display, const GFXfont *font, const char *text, int16_t baseline) {
@@ -56,10 +26,10 @@ static void prv_draw_text(DisplayRef display, const GFXfont *font, const char *t
 }
 
 DemoRef demo_init(DemoOptions options) {
-  GUARD_OPTIONS(options.display && options.buttons, "Demo needs a display and buttons");
+  GUARD_OPTIONS(options.display, "Demo needs a display");
   ALLOC_REF(DemoRef, demo);
   demo->display = options.display;
-  demo->buttons = options.buttons;
+  demo->accelerometer = options.accelerometer;
   demo->is_dirty = true;
   return demo;
 }
@@ -68,16 +38,15 @@ void demo_update(DemoRef demo) {
   if (!demo) {
     return;
   }
-  uint32_t pressed = prv_take_pressed(demo);
-  if (pressed) {
-    demo->shown_ms = millis();
-  } else if (millis() - demo->shown_ms < RELEASED_MS) {
+  AccelerometerDirection direction = accelerometer_get_direction(demo->accelerometer);
+  uint32_t tap_count = accelerometer_get_tap_count(demo->accelerometer);
+  uint32_t double_tap_count = accelerometer_get_double_tap_count(demo->accelerometer);
+  if (direction == demo->direction && tap_count == demo->tap_count && double_tap_count == demo->double_tap_count) {
     return;
   }
-  if (pressed == demo->pressed) {
-    return;
-  }
-  demo->pressed = pressed;
+  demo->direction = direction;
+  demo->tap_count = tap_count;
+  demo->double_tap_count = double_tap_count;
   demo->is_dirty = true;
 }
 
@@ -88,26 +57,28 @@ void demo_draw(DemoRef demo) {
   demo->is_dirty = false;
   DisplayRef display = demo->display;
 
-  char buttons_text[BUTTONS_TEXT_SIZE];
-  prv_get_buttons_text(demo, buttons_text, sizeof(buttons_text));
+  const char *direction_text = demo->accelerometer ? accelerometer_get_direction_name(demo->direction) : "no sensor";
 
   display->setFullWindow();
   display->fillScreen(GxEPD_WHITE);
   display->setTextColor(GxEPD_BLACK);
   display->setTextWrap(false);
-  prv_draw_text(display, &FreeMonoBold18pt7b, TITLE_TEXT, TITLE_BASELINE);
-  prv_draw_text(display, &FreeMonoBold9pt7b, buttons_text, BUTTONS_BASELINE);
+  prv_draw_text(display, &FreeMonoBold9pt7b, direction_text, DIRECTION_BASELINE);
+  if (demo->accelerometer) {
+    char text[32];
+    snprintf(text, sizeof(text), "taps: %lu", (unsigned long)demo->tap_count);
+    prv_draw_text(display, &FreeMonoBold9pt7b, text, TAPS_BASELINE);
+    snprintf(text, sizeof(text), "double taps: %lu", (unsigned long)demo->double_tap_count);
+    prv_draw_text(display, &FreeMonoBold9pt7b, text, DOUBLE_TAPS_BASELINE);
+  }
 
-  bool is_partial = demo->has_drawn;
   uint32_t start = millis();
-  display->display(is_partial);
-  display->powerOff(); // before hibernate, or the library takes the panel to be on at the next partial refresh
+  display->display(true); // partial: the base cleared the panel with a full refresh on boot
+  display->powerOff();    // before hibernate, or the library takes the panel to be on at the next partial refresh
   display->hibernate();
-  demo->has_drawn = true;
-  demo->shown_ms = millis();
   // A few ms means the panel isn't getting the commands
-  LOG_INFO("Demo drew buttons \"%s\" in %lu ms (%s)", buttons_text, (unsigned long)(millis() - start),
-           is_partial ? "partial" : "full");
+  LOG_INFO("Demo drew %s, %lu taps, %lu double taps in %lu ms", direction_text, (unsigned long)demo->tap_count,
+           (unsigned long)demo->double_tap_count, (unsigned long)(millis() - start));
 }
 
 void demo_deinit(DemoRef demo) {

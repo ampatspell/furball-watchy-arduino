@@ -14,7 +14,7 @@ AppRef app_init(AppOptions options) {
 
   app->demo = demo_init(DemoOptions{
       .display = base_get_display(app->base),
-      .buttons = base_get_buttons(app->base),
+      .accelerometer = base_get_accelerometer(app->base),
   });
   GUARD_INIT(app->demo, app_deinit, app);
 
