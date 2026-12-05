@@ -4,7 +4,7 @@
 
 #define SERIAL_BAUD 115200
 #define SERIAL_WAIT_MS 2000 // how long to wait on boot for the USB serial monitor, so it gets the first logs
-#define IDLE_MS 10000       // without buttons, taps, tilts or turns, before the board sleeps
+#define IDLE_MS 2000        // without buttons, taps, tilts or turns, before the board sleeps; the app keeps it awake while it animates
 
 struct Base {
   DisplayRef display; // the library's, not owned

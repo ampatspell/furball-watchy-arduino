@@ -1,45 +1,156 @@
 #include "app.h"
 #include "base/util.h"
-#include "demo/demo.h"
+#include "cat/cat.h"
+#include "message/message.h"
+#include "sleeping/sleeping.h"
+
+#define APP_MESSAGE "After each hairball, you'll want to eat again."
+
+typedef enum {
+  APP_PHASE_WAITING, // for face down
+  APP_PHASE_ARMED,   // has been face down: waiting for face up
+  APP_PHASE_CAT,     // the cat plays
+  APP_PHASE_DONE,    // the message is shown: waiting for face down
+} AppPhase;
+
+typedef enum {
+  APP_SCREEN_BLANK,   // the white the base leaves on boot
+  APP_SCREEN_CAT,     // a frame of the cat
+  APP_SCREEN_MESSAGE, // the message
+} AppScreen;
 
 struct App {
   BaseRef base; // not owned
-  DemoRef demo;
+  CatRef cat;
+  MessageRef message;
+  SleepingRef sleeping;
+  AppPhase phase;
+  AppScreen screen;                 // what the panel shows under the circle
+  PowerState power_state;           // as of the last update
+  AccelerometerDirection direction; // as of the last update
 };
 
 AppRef app_init(AppOptions options) {
   GUARD_OPTIONS(options.base, "App needs a base");
   ALLOC_REF(AppRef, app);
   app->base = options.base;
+  app->phase = APP_PHASE_WAITING;
+  app->direction = ACCELEROMETER_DIRECTION_UNKNOWN;
+  app->screen = APP_SCREEN_BLANK;
+  app->power_state = POWER_STATE_AWAKE;
 
-  app->demo = demo_init(DemoOptions{
+  app->sleeping = sleeping_init(SleepingOptions{.display = base_get_display(app->base)});
+  GUARD_INIT(app->sleeping, app_deinit, app); // before the cat and the message, which draw it
+
+  app->cat = cat_init(CatOptions{
       .display = base_get_display(app->base),
-      .accelerometer = base_get_accelerometer(app->base),
-      .power = base_get_power(app->base),
+      .did_end = NULL,
+      .overlay = sleeping_overlay,
+      .context = app->sleeping,
   });
-  GUARD_INIT(app->demo, app_deinit, app);
+  GUARD_INIT(app->cat, app_deinit, app);
+
+  app->message = message_init(MessageOptions{
+      .display = base_get_display(app->base),
+      .overlay = sleeping_overlay,
+      .context = app->sleeping,
+  });
+  GUARD_INIT(app->message, app_deinit, app);
 
   return app;
+}
+
+// Follows the direction: starts and stops the cat and the message.
+static void prv_follow(AppRef app) {
+  PowerRef power = base_get_power(app->base);
+  AccelerometerDirection direction = accelerometer_get_direction(base_get_accelerometer(app->base));
+  bool did_turn = direction != app->direction;
+  app->direction = direction;
+
+  if (did_turn && direction == ACCELEROMETER_DIRECTION_FACE_DOWN) {
+    if (app->phase == APP_PHASE_CAT) {
+      cat_stop(app->cat);
+    }
+    message_hide(app->message);
+    app->phase = APP_PHASE_ARMED;
+    LOG_INFO("App: armed");
+    return;
+  }
+
+  switch (app->phase) {
+  case APP_PHASE_WAITING:
+  case APP_PHASE_DONE:
+    break;
+  case APP_PHASE_ARMED:
+    if (did_turn && direction == ACCELEROMETER_DIRECTION_FACE_UP) {
+      cat_play(app->cat);
+      app->screen = APP_SCREEN_CAT;
+      app->phase = APP_PHASE_CAT;
+      LOG_INFO("App: playing the cat");
+    }
+    break;
+  case APP_PHASE_CAT:
+    if (cat_is_playing(app->cat)) {
+      power_wake(power); // not asleep between frames
+      break;
+    }
+    message_show(app->message, APP_MESSAGE);
+    app->screen = APP_SCREEN_MESSAGE;
+    power_rest(power); // the message is drawn before the board sleeps
+    app->phase = APP_PHASE_DONE;
+    LOG_INFO("App: done");
+    break;
+  }
+}
+
+// Shows the circle while the board sleeps; to take it away, the screen under it is drawn again.
+static void prv_follow_power(AppRef app) {
+  PowerState power_state = power_get_state(base_get_power(app->base));
+  if (power_state == app->power_state) {
+    return;
+  }
+  app->power_state = power_state;
+  bool is_sleeping = power_state == POWER_STATE_SLEEPING;
+  sleeping_set_visible(app->sleeping, is_sleeping);
+  if (is_sleeping) {
+    return; // drawn on top of what's there
+  }
+  switch (app->screen) {
+  case APP_SCREEN_BLANK:
+    break; // sleeping_draw paints the corner white
+  case APP_SCREEN_CAT:
+    cat_redraw(app->cat);
+    break;
+  case APP_SCREEN_MESSAGE:
+    message_redraw(app->message);
+    break;
+  }
 }
 
 void app_update(AppRef app) {
   if (!app) {
     return;
   }
-  demo_update(app->demo);
+  prv_follow(app);
+  prv_follow_power(app);
+  cat_update(app->cat);
 }
 
 void app_draw(AppRef app) {
   if (!app) {
     return;
   }
-  demo_draw(app->demo);
+  cat_draw(app->cat);
+  message_draw(app->message);
+  sleeping_draw(app->sleeping); // only if neither drew it
 }
 
 void app_deinit(AppRef app) {
   if (!app) {
     return;
   }
-  demo_deinit(app->demo);
+  message_deinit(app->message);
+  cat_deinit(app->cat);
+  sleeping_deinit(app->sleeping);
   free(app);
 }

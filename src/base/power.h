@@ -28,6 +28,10 @@ PowerRef power_init(PowerOptions options);
 // No-op for NULL.
 void power_wake(PowerRef power);
 
+// Goes to sleeping now, as if idle_ms had passed (did_change runs if it was awake); power_wake ends it as usual. No-op
+// for NULL.
+void power_rest(PowerRef power);
+
 // Call on every loop, before the app draws: goes to sleeping once idle_ms has passed, so the app can draw that before
 // power_sleep. No-op for NULL.
 void power_update(PowerRef power);

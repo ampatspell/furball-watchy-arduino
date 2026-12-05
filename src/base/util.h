@@ -14,7 +14,7 @@
   } while (0)
 
 // At the top of an _init: unless the options are `valid`, logs fmt and returns NULL. `valid` is what good options
-// look like, e.g. GUARD_OPTIONS(options.device && options.cat, "Demo needs a device and a cat").
+// look like, e.g. GUARD_OPTIONS(options.device && options.cat, "Feeder needs a device and a cat").
 #define GUARD_OPTIONS(valid, fmt, ...)                                                                                                     \
   do {                                                                                                                                     \
     if (!(valid)) {                                                                                                                        \

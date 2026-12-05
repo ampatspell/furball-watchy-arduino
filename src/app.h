@@ -8,8 +8,10 @@ typedef struct {
   BaseRef base; // its display and accelerometer have to be set up already; not owned, must outlive the app
 } AppOptions;
 
-// What the watch does, on top of the base: owns the demo. Draws nothing until app_draw.
-// Returns NULL without a base or if allocation fails. Owned by the base (base.h).
+// What the watch does, on top of the base. Once the watch has been face down, turning it face up plays the cat (cat.h), then shows
+// "Huluu, cat" (message.h) and sends the board to sleep. Turning it face down stops whatever plays, so the next face up starts over.
+// While the board sleeps, shows a circle at the top left (sleeping.h). Owns the cat, the message and the sleeping. Draws nothing until
+// app_draw. Returns NULL without a base or if allocation fails. Owned by the base.
 AppRef app_init(AppOptions options);
 
 // State and input, no drawing. Called by the base on every loop, before app_draw. No-op for NULL.

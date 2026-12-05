@@ -25,6 +25,7 @@ The base sets up the library's display (`Watchy::display`, a `GxEPD2_BW`) with `
 - `base_init` sets its own `epd2.setBusyCallback` before `initWatchy()`; keep it. It runs while a refresh blocks the loop and keeps reading the buttons, so button handlers can run in the middle of a draw and mustn't draw. The library's default callback light-sleeps while the panel is busy, which cuts off USB; after a USB upload the sketch went silent in the first refresh and the screen stayed blank.
 - A full refresh (`display(false)`) blocks for about 2 s (2063 ms measured). If it takes a few ms, the panel isn't getting the commands.
 - A partial refresh (`display(true)`) is faster and doesn't flash; the first draw after boot has to be a full one, so `base_init` clears the panel with one right after `initWatchy()`, and modules draw with partial refreshes.
+- `display_refresh_fast` (display.h) is a partial refresh with a short waveform of its own (from Waveshare's driver for the same panel) instead of the panel's built-in one: faster, with more ghosting. It reaches into the library's protected commands and its private buffer (comments in display.cpp). The cat uses it for the zoom's frames and draws the last one with `display(true)`, which loads the built-in waveform again.
 - `hibernate()` puts the panel to sleep after drawing; the picture stays. Call `powerOff()` first: after a partial refresh the library otherwise takes the sleeping panel to be on, and the next partial refresh goes nowhere.
 
 ## Accelerometer
@@ -41,19 +42,22 @@ Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`
 
 ```
 watchy.ino                  #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
-src/app.cpp/.h              what the watch does: owns the features and runs them, for now the demo
+src/app.cpp/.h              what the watch does: face down, then face up plays the cat and shows a message, then sleeps; owns the features
 src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the power and the app
-src/base/display.h          DisplayRef, the type of the library's display
+src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
 src/base/util.h             logging, guards, MIN/MAX/CLAMP
 src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base logs their presses and releases
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
 src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs them
 src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
-src/demo/demo.cpp/.h        shows the direction the watch faces, the tap counts and awake/sleeping; owned by the app
+src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, then a black screen; calls did_end after; owned by the app
+src/message/message.cpp/.h  white text on a black screen, wrapped and centred; owned by the app
+src/sleeping/sleeping.cpp/.h  the circle at the top left while the board sleeps, drawn over the other modules' screens; owned by the app
+src/generated/              bitmaps made by tools/image.py (e.g. uv run tools/image.py <in> src/generated/<name>.h --fill --zoom X,Y,W)
 src/<folder>/<name>.cpp/.h  one feature each
 ```
 
-All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../demo/demo.h"`, `"../base/util.h"`).
+All code lives in `src/` (Arduino compiles `src/` recursively; other subfolders are ignored). Include siblings as `"name.h"`, and across folders by relative path (`"../cat/cat.h"`, `"../base/util.h"`).
 
 ### Header
 
@@ -115,7 +119,7 @@ void ticker_deinit(TickerRef ticker) {
 
 - Includes: own header first, then `util.h`, then library headers. `<Fonts/...>` go after `<Watchy.h>`: Arduino only finds them once it has pulled in the GFX library.
 - Allocate with `ALLOC_REF(<Name>Ref, name)` (util.h): declares `name`, `calloc`s the struct zeroed, and logs and returns NULL if there's no memory. Allocate the struct first, before creating anything it holds. Structs hold only plain data and pointers.
-- Validate options at the top of `_init` with `GUARD_OPTIONS(<what valid options look like>, fmt, ...)` (util.h; logs and returns NULL). When something created later in `_init` fails, clean up with the module's own `_deinit` and return NULL: `GUARD_INIT(app->demo, app_deinit, app)` (util.h). The struct is zeroed and every `_deinit` takes NULL, so it frees just what was created so far.
+- Validate options at the top of `_init` with `GUARD_OPTIONS(<what valid options look like>, fmt, ...)` (util.h; logs and returns NULL). When something created later in `_init` fails, clean up with the module's own `_deinit` and return NULL: `GUARD_INIT(app->cat, app_deinit, app)` (util.h). The struct is zeroed and every `_deinit` takes NULL, so it frees just what was created so far.
 - Every public function is NULL-safe: `_deinit(NULL)` is a no-op, getters return 0/NULL, setters return.
 - Setters return early when the value is unchanged; state setters call their change handler only on a real change.
 - Call handlers only if non-NULL: `if (x->handler) x->handler(..., x->context);`
@@ -129,4 +133,4 @@ void ticker_deinit(TickerRef ticker) {
 
 Run `./tools/format.sh` after changing code: it runs `clang-format` (from Homebrew) on `watchy.ino` and everything in `src/`.
 
-`.clang-format`: LLVM base, `IndentWidth: 2`, `UseTab: Never`, `PointerAlignment: Right`, `ColumnLimit: 120`, `AllowShortFunctionsOnASingleLine: None`.
+`.clang-format`: LLVM base, `IndentWidth: 2`, `UseTab: Never`, `PointerAlignment: Right`, `ColumnLimit: 140`, `AllowShortFunctionsOnASingleLine: None`.
