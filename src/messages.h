@@ -120,7 +120,7 @@ static const char *const s_messages[] = {
     "Tavs dzīvoklis ir reāls optimists un viņa draugi ir hiperaktīvi.",
     "Domā pārējie pavilksies?",
     "Te ir tava, tukša karte. Paņem marķieri.",
-    "Un tad varēsi arī noskūt matus.",
+    "Un tad tu varēsi arī noskūt matus.",
     "Vai tu gribi kaut ko ievēlēties?",
     "Un no debesīm kritīs zvaignes, uzliesmos, kusīs, kritīs kā dziļi sarkanas lavas lāses okeanānā.",
     "Nu, kurš te tagad no mums ir kā kabatas lukturīša apžilbināts?",
