@@ -39,7 +39,8 @@ static void prv_get_wake_names(char *text, size_t size) {
 struct Power {
   PowerOptions options;
   PowerState state;
-  uint32_t active_ms; // last power_wake, or init
+  uint32_t active_ms;   // last power_wake, or init
+  uint32_t sleeping_ms; // when it went to sleeping
 };
 
 static void prv_set_state(PowerRef power, PowerState state) {
@@ -47,6 +48,9 @@ static void prv_set_state(PowerRef power, PowerState state) {
     return;
   }
   power->state = state;
+  if (state == POWER_STATE_SLEEPING) {
+    power->sleeping_ms = millis();
+  }
   if (power->options.did_change) {
     power->options.did_change(state, power->options.context);
   }
@@ -108,6 +112,13 @@ void power_sleep(PowerRef power) {
 
 PowerState power_get_state(PowerRef power) {
   return power ? power->state : POWER_STATE_AWAKE;
+}
+
+uint32_t power_get_sleeping_ms(PowerRef power) {
+  if (!power || power->state != POWER_STATE_SLEEPING) {
+    return 0;
+  }
+  return millis() - power->sleeping_ms;
 }
 
 bool power_is_usb_connected(PowerRef power) {

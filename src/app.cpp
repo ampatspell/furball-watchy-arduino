@@ -4,6 +4,7 @@
 #include "toy/toy.h"
 
 #define APP_SHOW_MESSAGES 1 // 1: the back button switches between the toy and the messages screen; 0: only the toy, back does nothing
+#define APP_CLEAR_AFTER_MS (15 * 60 * 1000UL) // sleeping this long clears the screen: back to the toy, blank
 
 typedef enum {
   APP_MODE_TOY,      // the toy plays when the watch turns
@@ -16,6 +17,7 @@ struct App {
   MessagesRef messages;
   AppMode mode;
   uint32_t press_counts[BUTTON_ID_COUNT]; // as of the last update
+  bool did_clear;                         // in this sleep: the screen has been cleared after APP_CLEAR_AFTER_MS
 };
 
 AppRef app_init(AppOptions options) {
@@ -63,10 +65,28 @@ static void prv_set_mode(AppRef app, AppMode mode) {
   }
 }
 
+// Once the board has slept for APP_CLEAR_AFTER_MS, goes back to the toy and stops it, which clears the panel white at the next draw;
+// the board sleeps on. Once per sleep.
+static void prv_follow_power(AppRef app) {
+  uint32_t sleeping_ms = power_get_sleeping_ms(base_get_power(app->base));
+  if (sleeping_ms == 0) {
+    app->did_clear = false;
+    return;
+  }
+  if (app->did_clear || sleeping_ms < APP_CLEAR_AFTER_MS) {
+    return;
+  }
+  app->did_clear = true;
+  LOG_INFO("App: slept for %lu s, clearing the screen", (unsigned long)(sleeping_ms / 1000));
+  prv_set_mode(app, APP_MODE_TOY);
+  toy_stop(app->toy);
+}
+
 void app_update(AppRef app) {
   if (!app) {
     return;
   }
+  prv_follow_power(app);
   bool did_press_back = prv_did_press(app, BUTTON_ID_BACK);
   bool did_press_up = prv_did_press(app, BUTTON_ID_UP);
   bool did_press_down = prv_did_press(app, BUTTON_ID_DOWN);

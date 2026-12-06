@@ -9,8 +9,9 @@ typedef struct {
 } AppOptions;
 
 // What the watch does, on top of the base: starts with the toy (toy.h); with APP_SHOW_MESSAGES (app.cpp) on, the back button switches to
-// the messages (messages.h) and back, stopping the toy. With the messages on screen, up and down go to the previous and the next one. Owns
-// the toy and the messages. Draws nothing until app_draw. Returns NULL without a base or if allocation fails. Owned by the base.
+// the messages (messages.h) and back, stopping the toy. With the messages on screen, up and down go to the previous and the next one. Once
+// the board has been sleeping for 15 min (APP_CLEAR_AFTER_MS), goes back to the toy and clears the screen white, and sleeps on. Owns the
+// toy and the messages. Draws nothing until app_draw. Returns NULL without a base or if allocation fails. Owned by the base.
 AppRef app_init(AppOptions options);
 
 // State and input, no drawing. Called by the base on every loop, before app_draw. No-op for NULL.

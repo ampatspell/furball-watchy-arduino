@@ -44,6 +44,10 @@ void power_sleep(PowerRef power);
 // POWER_STATE_AWAKE for NULL.
 PowerState power_get_state(PowerRef power);
 
+// How long it has been sleeping, in ms, without a power_wake in between; the board's wakes to read the accelerometer don't end
+// it. 0 when awake, and for NULL.
+uint32_t power_get_sleeping_ms(PowerRef power);
+
 // From USB_DET_PIN, read now. false for NULL.
 bool power_is_usb_connected(PowerRef power);
 
