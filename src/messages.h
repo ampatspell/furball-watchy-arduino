@@ -144,4 +144,8 @@ static const char *const s_messages[] = {
     "Ielaid pankūku grauzējus.",
     "„Un šitā ir ļoti labi“, šādi biežāk?",
     "❤",
+    "Tavs kaimiņu suns visu atrisinās",
+    "Un ko tu gribi?",
+    "Kas tev atkal nav labi?",
+    "Ko tev atkal vajag?",
 };
