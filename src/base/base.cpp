@@ -3,8 +3,9 @@
 #include "util.h"
 
 #define SERIAL_BAUD 115200
-#define SERIAL_WAIT_MS 2000 // how long to wait on boot for the USB serial monitor, so it gets the first logs
-#define IDLE_MS 2000        // without buttons, taps, tilts or turns, before the board sleeps; the app keeps it awake while it animates
+#define SERIAL_WAIT_MS 2000  // how long to wait on boot for the USB serial monitor, so it gets the first logs
+#define I2C_RECOVER_CLOCKS 9 // a device stuck mid-byte lets go of SDA within 8 clocks and its acknowledge
+#define IDLE_MS 2000         // without buttons, taps, tilts or turns, before the board sleeps; the app keeps it awake while it animates
 
 struct Base {
   DisplayRef display; // the library's, not owned
@@ -21,6 +22,31 @@ static void prv_serial_begin(void) {
   while (!Serial && millis() - start < SERIAL_WAIT_MS) {
     delay(10);
   }
+}
+
+// A reset (an upload, the reset button) can land in the middle of an I2C read: the accelerometer doesn't reset with
+// the board and holds SDA low, waiting for the rest of its byte, and Wire.begin doesn't free it. Clocks SCL by hand
+// until it lets go, then sends a stop.
+static void prv_i2c_recover(void) {
+  pinMode(WATCHY_V3_SDA, INPUT_PULLUP);
+  pinMode(WATCHY_V3_SCL, OUTPUT_OPEN_DRAIN);
+  digitalWrite(WATCHY_V3_SCL, HIGH);
+  delayMicroseconds(5);
+  if (digitalRead(WATCHY_V3_SDA) == HIGH) {
+    return;
+  }
+  for (int i = 0; i < I2C_RECOVER_CLOCKS && digitalRead(WATCHY_V3_SDA) == LOW; i++) {
+    digitalWrite(WATCHY_V3_SCL, LOW);
+    delayMicroseconds(5);
+    digitalWrite(WATCHY_V3_SCL, HIGH);
+    delayMicroseconds(5);
+  }
+  pinMode(WATCHY_V3_SDA, OUTPUT_OPEN_DRAIN); // stop: SDA low to high while SCL is high
+  digitalWrite(WATCHY_V3_SDA, LOW);
+  delayMicroseconds(5);
+  digitalWrite(WATCHY_V3_SDA, HIGH);
+  delayMicroseconds(5);
+  LOG_INFO("I2C bus was stuck, freed it");
 }
 
 // Called over and over while the panel is busy, which blocks the loop: keeps reading the buttons, so presses made
@@ -95,6 +121,7 @@ BaseRef base_init(void) {
   });
   GUARD_INIT(base->buttons, base_deinit, base);
 
+  prv_i2c_recover();
   Wire.begin(WATCHY_V3_SDA, WATCHY_V3_SCL); // the accelerometer's I2C bus
   base->accelerometer = accelerometer_init(AccelerometerOptions{
       .handlers =

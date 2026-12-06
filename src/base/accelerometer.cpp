@@ -2,6 +2,7 @@
 #include "util.h"
 #include <Watchy.h> // brings in the library's BMA423 driver (bma423.h) and Wire
 
+#define ACCELEROMETER_INIT_TRIES 3    // reset and look for the sensor this many times before going on without it
 #define ACCELEROMETER_POLL_MS 100     // acceleration, direction, steps and tilts
 #define ACCELEROMETER_FIFO_POLL_MS 20 // taps: reads the samples the sensor queued since
 #define ACCELEROMETER_LSB_PER_G 1024  // 12-bit readings over ±2 g
@@ -82,13 +83,19 @@ static bool prv_configure(AccelerometerRef accelerometer) {
   dev->resolution = 12;
   dev->feature_len = BMA423_FEATURE_SIZE;
 
-  uint8_t reset = BMA4_RESET_ADDR; // soft reset: the board may have restarted with the sensor already set up
-  prv_write(dev->dev_addr, BMA4_RESET_SET_MASK, &reset, 1);
-  delay(20);
-
-  uint16_t result = bma423_init(dev);
+  // Soft reset: the board may have restarted with the sensor already set up. The library's names are swapped:
+  // BMA4_RESET_ADDR is the value, BMA4_RESET_SET_MASK the register.
+  uint16_t result = BMA4_E_FAIL;
+  for (int i = 0; i < ACCELEROMETER_INIT_TRIES && result != BMA4_OK; i++) {
+    uint8_t reset = BMA4_RESET_ADDR;
+    prv_write(dev->dev_addr, BMA4_RESET_SET_MASK, &reset, 1);
+    delay(20);
+    result = bma423_init(dev);
+    if (result != BMA4_OK) {
+      LOG_ERROR("Accelerometer not found (%u), try %d of %d", result, i + 1, ACCELEROMETER_INIT_TRIES);
+    }
+  }
   if (result != BMA4_OK) {
-    LOG_ERROR("Accelerometer not found (%u)", result);
     return false;
   }
   result = bma423_write_config_file(dev);
