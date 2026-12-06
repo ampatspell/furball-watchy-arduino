@@ -124,7 +124,7 @@ static const char *const s_messages[] = {
     "Te ir tava, tukša karte. Paņem marķieri.",
     "Un tad tu varēsi arī noskūt matus.",
     "Vai tu gribi kaut ko ievēlēties?",
-    "Un no debesīm kritīs zvaigznes, uzliesmos, kusīs, kritīs kā dziļi sarkanas lavas lāses okeānānā.",
+    "Un no debesīm kritīs zvaigznes, uzliesmos, kusīs, kritīs kā dziļi sarkanas lavas lāses okeānā.",
     "Nu, kurš te tagad no mums ir kā kabatas lukturīša apžilbināts?",
     "Organisks haoss kā ūdens tējkannā vārās.",
     "Tu spēlēsi maizes futbolu ar baložiem.",
