@@ -93,7 +93,7 @@ static const char *const s_messages[] = {
     "Tavas domas lēni izšķīst.",
     "Paliec zīmēt akmeņus smiltīs.",
     "Tava kafija odīs pēc destilētas naftas.",
-    "Pavirši garām brauks automašīnas, mirgos dzīvokļu logi būšanas nenoturībā.",
+    "Pavirši garām brauks automašīnas, mirgos dzīvokļu logi. Būšanas nenoturībā.",
     "Elpo lēni.",
     "Aizej līdz tektonisko plātņu robežai.",
     "Vārna skaldīs Makdonalda burgera kasti.",
