@@ -136,7 +136,7 @@ static const char *const s_messages[] = {
     "Tuvojas vētra, viss paliek kluss.",
     "Piepildīt savu esību ar saturu, nekam nav nozīmes.",
     "Bija skaļš radio.",
-    "Tālāk ēterā būs mūsu meža pingvīna pārraide „baltā sienu krāsa“, kurā viņš šovakar, kā katru vakaru, kad nesnieg un spīd saule, spēlēs mūziku.",
+    "Tālāk ēterā būs mūsu meža pingvīna pārraide „baltā sienu krāsa“, kurā viņš šovakar, kā katru vakaru, kad nesnieg, spēlēs mūziku.",
     "Ko tu gribi, lai es te rakstu?",
     "Kas tā par strīpu?",
     "Ielaid pankūku grauzējus.",
