@@ -21,27 +21,33 @@ static const PowerWakePin s_wake_pins[] = {
     {USB_DET_PIN, GPIO_INTR_HIGH_LEVEL, "USB"},             // only sleeps without USB, so: plugged in
 };
 
-// Which wake pins are active now, e.g. "accelerometer", for the log; "something else" if none still is.
-static void prv_get_wake_names(char *text, size_t size) {
-  text[0] = '\0';
-  for (size_t i = 0; i < sizeof(s_wake_pins) / sizeof(s_wake_pins[0]); i++) {
-    int active = s_wake_pins[i].level == GPIO_INTR_HIGH_LEVEL ? HIGH : LOW;
-    if (digitalRead(s_wake_pins[i].pin) == active) {
-      size_t length = strlen(text);
-      snprintf(text + length, size - length, "%s%s", length ? ", " : "", s_wake_pins[i].name);
-    }
-  }
-  if (!text[0]) {
-    snprintf(text, size, "something else");
-  }
-}
+#define POWER_WAKE_PIN_COUNT (sizeof(s_wake_pins) / sizeof(s_wake_pins[0]))
 
 struct Power {
   PowerOptions options;
   PowerState state;
-  uint32_t active_ms;   // last power_wake, or init
-  uint32_t sleeping_ms; // when it went to sleeping
+  uint32_t active_ms;    // last power_wake, or init
+  uint32_t sleeping_ms;  // when it went to sleeping
+  bool is_usb_connected; // as of the last update
+  uint32_t sleep_count;
+  uint32_t wake_counts[POWER_WAKE_PIN_COUNT]; // by the pins active after the wake; a wake can count for more than one
+  uint32_t other_wake_count;                  // none of them was active any more
 };
+
+// Counts the wake by the pins that are active now.
+static void prv_count_wake(PowerRef power) {
+  bool did_count = false;
+  for (size_t i = 0; i < POWER_WAKE_PIN_COUNT; i++) {
+    int active = s_wake_pins[i].level == GPIO_INTR_HIGH_LEVEL ? HIGH : LOW;
+    if (digitalRead(s_wake_pins[i].pin) == active) {
+      power->wake_counts[i]++;
+      did_count = true;
+    }
+  }
+  if (!did_count) {
+    power->other_wake_count++;
+  }
+}
 
 static void prv_set_state(PowerRef power, PowerState state) {
   if (state == power->state) {
@@ -63,6 +69,7 @@ PowerRef power_init(PowerOptions options) {
   power->state = POWER_STATE_AWAKE;
   power->active_ms = millis();
   pinMode(USB_DET_PIN, INPUT);
+  power->is_usb_connected = power_is_usb_connected(power);
   for (size_t i = 0; i < sizeof(s_wake_pins) / sizeof(s_wake_pins[0]); i++) {
     gpio_num_t pin = (gpio_num_t)s_wake_pins[i].pin;
     gpio_sleep_sel_dis(pin); // keep the pin's pull-up and input while asleep
@@ -88,7 +95,15 @@ void power_rest(PowerRef power) {
 }
 
 void power_update(PowerRef power) {
-  if (!power || power->state == POWER_STATE_SLEEPING) {
+  if (!power) {
+    return;
+  }
+  bool is_usb_connected = power_is_usb_connected(power);
+  if (is_usb_connected != power->is_usb_connected) {
+    power->is_usb_connected = is_usb_connected;
+    LOG_INFO("Power: USB %s", is_usb_connected ? "connected" : "disconnected");
+  }
+  if (power->state == POWER_STATE_SLEEPING) {
     return;
   }
   if (millis() - power->active_ms >= power->options.idle_ms) {
@@ -101,13 +116,9 @@ void power_sleep(PowerRef power) {
     delay(POWER_AWAKE_DELAY_MS);
     return;
   }
-  LOG_INFO("Power: light sleep");
-  Serial.flush(); // the line goes out before USB stops
-  uint32_t start = millis();
-  esp_light_sleep_start();
-  char names[64];
-  prv_get_wake_names(names, sizeof(names));
-  LOG_INFO("Power: woke up after %lu ms: %s", (unsigned long)(millis() - start), names);
+  power->sleep_count++;
+  esp_light_sleep_start(); // no log: the accelerometer wakes it 4 times a second; power_format_wakes counts them
+  prv_count_wake(power);
 }
 
 PowerState power_get_state(PowerRef power) {
@@ -123,6 +134,32 @@ uint32_t power_get_sleeping_ms(PowerRef power) {
 
 bool power_is_usb_connected(PowerRef power) {
   return power ? digitalRead(USB_DET_PIN) == HIGH : false;
+}
+
+uint32_t power_get_battery_mv(PowerRef power) {
+  if (!power) {
+    return 0;
+  }
+  return (uint32_t)(analogReadMilliVolts(BATT_ADC_PIN) * ADC_VOLTAGE_DIVIDER);
+}
+
+void power_format_wakes(PowerRef power, char *text, size_t size) {
+  if (!text || size == 0) {
+    return;
+  }
+  text[0] = '\0';
+  if (!power) {
+    return;
+  }
+  int length = snprintf(text, size, "%lu sleeps, woken by", (unsigned long)power->sleep_count);
+  for (size_t i = 0; i < POWER_WAKE_PIN_COUNT && length > 0 && (size_t)length < size; i++) {
+    if (power->wake_counts[i]) {
+      length += snprintf(text + length, size - length, " %s %lu,", s_wake_pins[i].name, (unsigned long)power->wake_counts[i]);
+    }
+  }
+  if (length > 0 && (size_t)length < size) {
+    snprintf(text + length, size - length, " other %lu", (unsigned long)power->other_wake_count);
+  }
 }
 
 const char *power_get_state_name(PowerState state) {

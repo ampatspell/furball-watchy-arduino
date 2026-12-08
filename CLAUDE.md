@@ -16,7 +16,9 @@ Arduino sketch for the **Watchy V3** (ESP32-S3, 8 MB flash, 1.54" 200x200 e-pape
 
 ### Serial logs
 
-`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs only button presses and releases and the accelerometer's direction changes, so a monitor opened later shows nothing until one happens.
+`LOG_*` go over USB, so `USBMode=hwcdc` and `CDCOnBoot=cdc` have to stay in `.vscode/arduino.yaml`. `base_init` starts Serial and waits up to 2 s (`SERIAL_WAIT_MS`) for USB, so the first lines aren't lost; without USB, boot takes those 2 s longer. After boot it logs button presses and releases, the accelerometer's direction changes and its problems (bus errors, FIFO overflows, the pin staying raised), USB being plugged in and out, and a status line every minute (`STATUS_MS`, base.cpp: power state, battery, how many times it slept and what woke it, the accelerometer's pin); it doesn't log each light sleep, which happen 4 times a second.
+
+`LOG_*` also write each line, with the seconds since boot, into a 16 KB buffer that a reset doesn't clear (`src/base/log.cpp`, `__NOINIT_ATTR`), so what happened without USB, while the board really slept, can be read later: type `l` in the monitor and it prints the buffer. Only a power loss clears it; each boot adds a `--- boot, reset reason N ---` line.
 
 ## Display
 
@@ -52,7 +54,8 @@ src/app.cpp/.h              what the watch does: the toy, or the messages after 
 src/messages.h              the messages: the toy picks one at random (never the same twice in a row), the messages screen goes through them; only messages/messages.cpp includes it
 src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the vibration, the power and the app
 src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
-src/base/util.h             logging, guards, MIN/MAX/CLAMP
+src/base/util.h             LOG_INFO/LOG_ERROR, guards, MIN/MAX/CLAMP
+src/base/log.cpp/.h         where LOG_* go: Serial, and a buffer that a reset keeps, printed by log_dump; stateless functions
 src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base logs their presses and releases
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
 src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs only direction changes

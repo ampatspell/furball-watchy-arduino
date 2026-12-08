@@ -6,6 +6,8 @@
 #define SERIAL_WAIT_MS 2000  // how long to wait on boot for the USB serial monitor, so it gets the first logs
 #define I2C_RECOVER_CLOCKS 9 // a device stuck mid-byte lets go of SDA within 8 clocks and its acknowledge
 #define IDLE_MS 2000         // without buttons, taps, tilts or turns, before the board sleeps; the app keeps it awake while it animates
+#define STATUS_MS 60000      // how often it logs its status, awake or sleeping; sleeping, on the first wake after
+#define LOG_DUMP_KEY 'l'     // typed in the serial monitor: prints the log that a reset keeps (log.h)
 
 struct Base {
   DisplayRef display; // the library's, not owned
@@ -14,6 +16,7 @@ struct Base {
   VibrationRef vibration;
   PowerRef power;
   AppRef app;
+  uint32_t status_ms; // last status log
 };
 
 static void prv_serial_begin(void) {
@@ -103,9 +106,39 @@ static void prv_did_change_power(PowerState state, void *context) {
            state == POWER_STATE_SLEEPING && power_is_usb_connected(base->power) ? " (but not while on USB)" : "");
 }
 
+// One line with what tells a sleeping board's troubles apart: whether it still wakes, from what, and the battery.
+static void prv_log_status(BaseRef base) {
+  char wakes[160];
+  power_format_wakes(base->power, wakes, sizeof(wakes));
+  AccelerometerRef accelerometer = base->accelerometer;
+  LOG_INFO("Status: up %lu s, %s, battery %lu mV%s, %s; accelerometer %s, pin %s, bus errors %lu", (unsigned long)(millis() / 1000),
+           power_get_state_name(power_get_state(base->power)), (unsigned long)power_get_battery_mv(base->power),
+           power_is_usb_connected(base->power) ? " (USB)" : "", wakes,
+           accelerometer ? accelerometer_get_direction_name(accelerometer_get_direction(accelerometer)) : "missing",
+           digitalRead(ACC_INT_1_PIN) == HIGH ? "high" : "low", (unsigned long)accelerometer_get_bus_error_count(accelerometer));
+}
+
+static void prv_update_status(BaseRef base) {
+  uint32_t now = millis();
+  if (now - base->status_ms >= STATUS_MS) {
+    base->status_ms = now;
+    prv_log_status(base);
+  }
+}
+
+static void prv_read_serial(BaseRef base) {
+  while (Serial.available() > 0) {
+    if (Serial.read() == LOG_DUMP_KEY) {
+      prv_log_status(base);
+      log_dump();
+    }
+  }
+}
+
 BaseRef base_init(void) {
+  log_begin((int)esp_reset_reason());
   prv_serial_begin();
-  LOG_INFO("Base starting, reset reason: %d", (int)esp_reset_reason());
+  LOG_INFO("Base starting, reset reason: %d; type %c in the monitor for the log", (int)esp_reset_reason(), LOG_DUMP_KEY);
 
   ALLOC_REF(BaseRef, base);
 
@@ -144,6 +177,8 @@ BaseRef base_init(void) {
   base->app = app_init(AppOptions{.base = base}); // last: it uses the rest
   GUARD_INIT(base->app, base_deinit, base);
 
+  prv_log_status(base);
+  base->status_ms = millis();
   LOG_INFO("Base started");
   return base;
 }
@@ -152,9 +187,11 @@ void base_loop(BaseRef base) {
   if (!base) {
     return;
   }
+  prv_read_serial(base);
   buttons_update(base->buttons);
   accelerometer_update(base->accelerometer);
   vibration_update(base->vibration);
+  prv_update_status(base);
   power_update(base->power); // before the app, so it can show the change before the board sleeps
   app_update(base->app);
   app_draw(base->app);

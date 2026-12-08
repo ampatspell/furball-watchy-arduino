@@ -33,7 +33,7 @@ void power_wake(PowerRef power);
 void power_rest(PowerRef power);
 
 // Call on every loop, before the app draws: goes to sleeping once idle_ms has passed, so the app can draw that before
-// power_sleep. No-op for NULL.
+// power_sleep. Logs USB being plugged in and out. No-op for NULL.
 void power_update(PowerRef power);
 
 // Call at the end of the loop, when nothing needs the CPU: light-sleeps if sleeping and USB isn't plugged in (light
@@ -50,6 +50,14 @@ uint32_t power_get_sleeping_ms(PowerRef power);
 
 // From USB_DET_PIN, read now. false for NULL.
 bool power_is_usb_connected(PowerRef power);
+
+// The battery's voltage, read now, in mV: about 4200 full, 3300 empty; reads the charger's voltage while USB is plugged in.
+// 0 for NULL.
+uint32_t power_get_battery_mv(PowerRef power);
+
+// For logs: how many times power_sleep light-slept since init, and what woke it, by the wake pins active right after, e.g.
+// "120 sleeps, woken by accelerometer 118, back button 2, other 0". "" for NULL.
+void power_format_wakes(PowerRef power, char *text, size_t size);
 
 // For logs, e.g. "sleeping". NULL for a value that isn't a PowerState.
 const char *power_get_state_name(PowerState state);

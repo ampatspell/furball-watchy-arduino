@@ -20,6 +20,11 @@
 #define ACCELEROMETER_FIFO_FLUSH 0xB0      // to BMA4_CMD_ADDR
 #define ACCELEROMETER_FIFO_WAKE_FRAMES 50  // raises the interrupt pin at this many (0.25 s), to wake a sleeping board
 
+#define ACCELEROMETER_PROBLEM_LOG_MS 1000 // logs bus errors, overflows and a stuck pin at most this often
+
+// I2C reads and writes that failed, since boot. The driver's bus callbacks carry no context, so it's file-level.
+static uint32_t s_bus_errors;
+
 struct Accelerometer {
   AccelerometerOptions options;
   struct bma4_dev dev; // the library's C driver state, plain data
@@ -37,6 +42,10 @@ struct Accelerometer {
   uint32_t pending_tap_ms;
   uint32_t tap_count;
   uint32_t double_tap_count;
+  uint32_t fifo_overflows;    // reads that found the FIFO full: samples were lost
+  uint32_t raised_after_read; // updates that read everything while the pin was raised, and it stayed raised
+  uint32_t problem_log_ms;    // last log of the counts above or the bus errors
+  uint32_t logged_bus_errors, logged_fifo_overflows, logged_raised_after_read; // as of that log
 };
 
 static const char *s_direction_names[] = {
@@ -49,9 +58,11 @@ static uint16_t prv_read(uint8_t address, uint8_t reg, uint8_t *data, uint16_t l
   Wire.beginTransmission(address);
   Wire.write(reg);
   if (Wire.endTransmission(false) != 0) {
+    s_bus_errors++;
     return BMA4_E_FAIL;
   }
   if (Wire.requestFrom(address, (uint8_t)len) != len) {
+    s_bus_errors++;
     return BMA4_E_FAIL;
   }
   for (uint16_t i = 0; i < len; i++) {
@@ -64,7 +75,11 @@ static uint16_t prv_write(uint8_t address, uint8_t reg, uint8_t *data, uint16_t 
   Wire.beginTransmission(address);
   Wire.write(reg);
   Wire.write(data, len);
-  return Wire.endTransmission() == 0 ? BMA4_OK : BMA4_E_FAIL;
+  if (Wire.endTransmission() != 0) {
+    s_bus_errors++;
+    return BMA4_E_FAIL;
+  }
+  return BMA4_OK;
 }
 
 static void prv_delay(uint32_t ms) {
@@ -265,6 +280,7 @@ static void prv_read_fifo(AccelerometerRef accelerometer, uint32_t now) {
   uint16_t frames = ((uint16_t)(length_bytes[1] & 0x3F) << 8 | length_bytes[0]) / ACCELEROMETER_FIFO_FRAME;
   if (frames >= ACCELEROMETER_FIFO_FULL_FRAMES) {
     accelerometer->has_sample = false; // samples were dropped: don't compare across the gap
+    accelerometer->fifo_overflows++;
   }
   uint8_t chunk[ACCELEROMETER_FIFO_CHUNK_FRAMES * ACCELEROMETER_FIFO_FRAME];
   uint16_t done = 0;
@@ -291,6 +307,27 @@ static void prv_read_events(AccelerometerRef accelerometer) {
   if ((status & BMA423_TILT_INT) && accelerometer->options.handlers.did_tilt) {
     accelerometer->options.handlers.did_tilt(accelerometer->options.context);
   }
+}
+
+// Logs what went wrong since the last such log, at most every ACCELEROMETER_PROBLEM_LOG_MS: a stuck bus would otherwise
+// log on every loop.
+static void prv_log_problems(AccelerometerRef accelerometer, uint32_t now) {
+  bool has_new = s_bus_errors != accelerometer->logged_bus_errors ||
+                 accelerometer->fifo_overflows != accelerometer->logged_fifo_overflows ||
+                 accelerometer->raised_after_read != accelerometer->logged_raised_after_read;
+  if (!has_new || now - accelerometer->problem_log_ms < ACCELEROMETER_PROBLEM_LOG_MS) {
+    return;
+  }
+  accelerometer->problem_log_ms = now;
+  LOG_ERROR("Accelerometer: bus errors %lu (+%lu), FIFO overflows %lu (+%lu), pin still raised after a read %lu (+%lu)",
+            (unsigned long)s_bus_errors, (unsigned long)(s_bus_errors - accelerometer->logged_bus_errors),
+            (unsigned long)accelerometer->fifo_overflows,
+            (unsigned long)(accelerometer->fifo_overflows - accelerometer->logged_fifo_overflows),
+            (unsigned long)accelerometer->raised_after_read,
+            (unsigned long)(accelerometer->raised_after_read - accelerometer->logged_raised_after_read));
+  accelerometer->logged_bus_errors = s_bus_errors;
+  accelerometer->logged_fifo_overflows = accelerometer->fifo_overflows;
+  accelerometer->logged_raised_after_read = accelerometer->raised_after_read;
 }
 
 AccelerometerRef accelerometer_init(AccelerometerOptions options) {
@@ -328,6 +365,10 @@ void accelerometer_update(AccelerometerRef accelerometer) {
   prv_read_motion(accelerometer);
   prv_read_steps(accelerometer);
   prv_read_events(accelerometer);
+  if (is_raised && digitalRead(ACC_INT_1_PIN) == HIGH) {
+    accelerometer->raised_after_read++; // the board would wake again at once
+  }
+  prv_log_problems(accelerometer, now);
 }
 
 AccelerometerReading accelerometer_get_reading(AccelerometerRef accelerometer) {
@@ -344,6 +385,10 @@ uint32_t accelerometer_get_steps(AccelerometerRef accelerometer) {
 
 bool accelerometer_is_busy(AccelerometerRef accelerometer) {
   return accelerometer ? accelerometer->has_pending_tap : false;
+}
+
+uint32_t accelerometer_get_bus_error_count(AccelerometerRef accelerometer) {
+  return accelerometer ? s_bus_errors : 0;
 }
 
 uint32_t accelerometer_get_tap_count(AccelerometerRef accelerometer) {

@@ -47,7 +47,8 @@ AccelerometerRef accelerometer_init(AccelerometerOptions options);
 
 // Call on every loop: reads the queued samples every 20 ms and the rest every 100 ms (short I2C reads, a few ms at
 // most), and all of it at once when the sensor raises its interrupt pin (an event, or 0.25 s of samples queued),
-// which wakes a sleeping board (power.h). Then calls the handlers for what changed since. Steps, tilts and taps in
+// which wakes a sleeping board (power.h). Then calls the handlers for what changed since. Logs bus errors, FIFO
+// overflows and the pin staying raised after everything was read, at most once a second. Steps, tilts and taps in
 // between aren't lost: the sensor queues about 0.85 s of samples, so taps made while a partial refresh blocks the
 // loop still count, but the oldest are lost during a full one. Don't call it from the display's busy callback. No-op
 // for NULL.
@@ -65,6 +66,9 @@ uint32_t accelerometer_get_steps(AccelerometerRef accelerometer);
 // Whether it has a tap that may yet become a double tap: the board shouldn't sleep, or the single tap is reported
 // late. false for NULL.
 bool accelerometer_is_busy(AccelerometerRef accelerometer);
+
+// I2C reads and writes to the sensor that failed, since boot. 0 for NULL.
+uint32_t accelerometer_get_bus_error_count(AccelerometerRef accelerometer);
 
 // Taps and double taps since init (the taps of a double tap don't count as taps). 0 for NULL.
 uint32_t accelerometer_get_tap_count(AccelerometerRef accelerometer);

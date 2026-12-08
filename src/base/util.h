@@ -1,9 +1,11 @@
 #pragma once
 
+#include "log.h"
 #include <Arduino.h>
 
-#define LOG_ERROR(fmt, ...) Serial.printf("[E] " fmt "\n", ##__VA_ARGS__)
-#define LOG_INFO(fmt, ...) Serial.printf("[I] " fmt "\n", ##__VA_ARGS__)
+// To Serial and to the log that a reset keeps (log.h)
+#define LOG_ERROR(fmt, ...) log_write('E', fmt, ##__VA_ARGS__)
+#define LOG_INFO(fmt, ...) log_write('I', fmt, ##__VA_ARGS__)
 
 #define GUARD_NOT_NULL(ptr, fmt, ...)                                                                                                      \
   do {                                                                                                                                     \
