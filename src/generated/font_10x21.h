@@ -8,11 +8,11 @@
 #define FONT_10X21_WIDTH 10 // px, every glyph
 #define FONT_10X21_HEIGHT 21 // px
 #define FONT_10X21_BASELINE 17 // px from the top of the cell
-#define FONT_10X21_COUNT 101 // glyphs
+#define FONT_10X21_COUNT 102 // glyphs
 
 // The character of each glyph, in order. UTF-8: some take more than one byte, so a byte offset isn't a glyph
 // index. There's no space.
-#define FONT_10X21_CHARACTERS "×0123456789abcdefghijklmnopqrstuvwxyzāčēģīķļņšūžABCDEFGHIJKLMNOPQRSTUVWXYZĀČĒĢĪĶĻŅŠŪŽ?!():,.…°+-'\"„“❤"
+#define FONT_10X21_CHARACTERS "×0123456789abcdefghijklmnopqrstuvwxyzāčēģīķļņšūžABCDEFGHIJKLMNOPQRSTUVWXYZĀČĒĢĪĶĻŅŠŪŽ?!():,.…°+-%'\"„“❤"
 
 // One byte a pixel, how much the glyph covers it: 0 is background, 255 is text, between are smooth edges to
 // blend. Row by row from the top left, glyph after glyph: glyph i starts at
@@ -2127,6 +2127,28 @@ inline const uint8_t font_10x21_data[FONT_10X21_COUNT * FONT_10X21_WIDTH * FONT_
     0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
     0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
     0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+  // % (U+0025)
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+    0, 114, 179, 125,   0,   0,   0,  16, 127,  64,
+   94, 250, 160, 247, 113,   0,   0, 147, 236,  32,
+  169, 197,   0, 184, 186,   0,  56, 247, 118,   0,
+  185, 176,   0, 163, 201,   0, 195, 202,   0,   0,
+  168, 197,   0, 184, 185, 108, 249,  65,   0,   0,
+   93, 250, 160, 247, 121, 231, 156,   0,   0,   0,
+    0, 113, 179, 125, 161, 228,  21,   0,   0,   0,
+    0,   0,   0,  70, 250, 112, 194, 240, 184,  16,
+    0,   0,   5, 207, 190, 144, 229,  83, 238, 129,
+    0,   0, 124, 245,  52, 191, 172,   0, 185, 178,
+    0,  37, 238, 142,   0, 196, 165,   0, 178, 183,
+    0, 174, 220,  11,   0, 166, 207,   5, 219, 152,
+   84, 251,  87,   0,   0,  64, 242, 234, 235,  49,
+    0,   0,   0,   0,   0,   0,  37,  92,  30,   0,
     0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
     0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
     0,   0,   0,   0,   0,   0,   0,   0,   0,   0,

@@ -163,7 +163,7 @@ static const char *const s_messages[] = {
     "Mjauuuu",
     "Ņau ņau ņau",
     "Mjau ❤",
-    "Sarežģīts jautājums... ",
+    "Sarežģīts jautājums…",
     "Galvenais ir nepadoties",
     "100%",
     "Nekad nesaki nekad, bet šoreiz man gribas teikt - NEKAD",
