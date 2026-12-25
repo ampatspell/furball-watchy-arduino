@@ -33,7 +33,7 @@ void power_wake(PowerRef power);
 void power_rest(PowerRef power);
 
 // Call on every loop, before the app draws: goes to sleeping once idle_ms has passed, so the app can draw that before
-// power_sleep. Logs USB being plugged in and out. No-op for NULL.
+// power_sleep. Logs USB being plugged in and out, and charging starting and ending. No-op for NULL.
 void power_update(PowerRef power);
 
 // Call at the end of the loop, when nothing needs the CPU: light-sleeps if sleeping and USB isn't plugged in (light
@@ -55,6 +55,14 @@ uint32_t power_get_sleeping_ms(PowerRef power);
 
 // From USB_DET_PIN, read now. false for NULL.
 bool power_is_usb_connected(PowerRef power);
+
+// Whether USB charges the battery, as of the last power_update: true from about 1 s after USB is plugged in until the battery is full,
+// false at once when it's unplugged. false for NULL.
+bool power_is_charging(PowerRef power);
+
+// For logs: the voltage on the charger's status pin, read now, in mV, which power_is_charging goes by (power.cpp): lower while it
+// charges. Means nothing without USB. 0 for NULL.
+uint32_t power_get_charger_mv(PowerRef power);
 
 // The battery's voltage, read now, in mV: about 4200 full, 3300 empty; reads the charger's voltage while USB is plugged in.
 // 0 for NULL.

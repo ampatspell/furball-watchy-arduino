@@ -188,6 +188,10 @@ void toy_stop(ToyRef toy) {
   LOG_INFO("Toy: stopped");
 }
 
+bool toy_is_blank(ToyRef toy) {
+  return toy && toy->screen == TOY_SCREEN_BLANK;
+}
+
 void toy_update(ToyRef toy) {
   if (!toy) {
     return;

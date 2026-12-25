@@ -4,7 +4,7 @@
 #include <stdarg.h>
 
 #define LOG_BUFFER_SIZE 16384
-#define LOG_LINE_SIZE 192    // longer lines are cut
+#define LOG_LINE_SIZE 256    // longer lines are cut
 #define LOG_MAGIC 0x4C4F4731 // "LOG1": the buffer holds a log, not what RAM held at power-on
 
 typedef struct {

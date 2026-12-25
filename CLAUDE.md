@@ -44,13 +44,17 @@ Modules draw text with `src/font/font.h`: `font_draw` for text wrapped in a box,
 
 `src/base/power.cpp` owns the board's sleep: light sleep only, never deep sleep (it restarts the board and loses RAM), and don't call library functions that sleep (`Watchy::init()`, `Watchy::deepSleep()`, the display's default busy callback). The board is awake until nothing happens for `IDLE_MS` (base.cpp): buttons and turns call `power_wake`; the base doesn't handle steps, tilts or taps, so they don't. Then it's sleeping: at the end of each `base_loop`, `power_sleep` light-sleeps until a button, the accelerometer's interrupt pin (the watch moved), USB being plugged in, or the timer (`power_set_timer`, which only the app's clear after a minute of sleep sets; after it, nothing wakes a still watch, and the status log waits for the next wake); the timer isn't used for the motor, so it doesn't light-sleep while the motor vibrates (`vibration_is_playing`), or the motor would stay on until the next wake. RAM, `millis` and the sensors keep going, and the loop runs on after the wake, so state still lives in RAM; most wakes (the accelerometer's, when the watch moves) only read the sensor and sleep again. Light sleep cuts off USB, so with USB plugged in the board goes to sleeping but doesn't sleep: the log and uploads keep working, but to see it really sleep, unplug it. The e-paper panel is put to sleep separately (`hibernate()`) after each draw.
 
+## Charging
+
+`power_is_charging` (`src/base/power.cpp`) goes by the voltage on `CHRG_STATUS_PIN` (GPIO 10), not `digitalRead`, which is HIGH whether it charges or not: per the [V3 schematic](https://github.com/sqfmi/watchy-hardware/blob/v3.0/WatchySchematic.pdf) the pin sits between 51k to USB's 5 V and 100k to the charger's STAT pin (TP4054; low while charging). The pin's internal pull-down brings both levels into the ADC's range (its ceiling is 3059 mV); it's set after the first `analogRead`, which clears the pulls. Charging measured 1250 to 1300 mV; full is calculated as about 1530 mV, not measured yet. `POWER_CHARGING_MAX_MV` is the threshold; with USB in, the status line and each change log the voltage. The pull-down isn't a plain resistor (17k at 0.5 V, 31k at 2.5 V), and enabling the RTC's pull-down too changes nothing.
+
 ## Code style: modules with opaque types
 
 Same conventions as the user's Pebble C projects (`pebble` skill, `c-modules.md`), adapted to Arduino. Write C-style code in C++ files (the Watchy library is C++, so modules are `.cpp`).
 
 ```
 furball-watchy.ino          #include "src/base/base.h"; setup() → base_init(), loop() → base_loop(base); nothing else
-src/app.cpp/.h              what the watch does: the toy, or the messages after the back button (back again: the toy; APP_SHOW_MESSAGES 0 turns that off); after 1 min of sleeping, the toy on a cleared screen; owns both and the power label
+src/app.cpp/.h              what the watch does: the toy, or the messages after the back button (back again: the toy; APP_SHOW_MESSAGES 0 turns that off); after 1 min of sleeping, the toy on a cleared screen; owns both, the charging label and the power label
 src/messages.h              the messages: the toy picks one at random (never the same twice in a row), the messages screen goes through them; only messages/messages.cpp includes it
 src/base/base.cpp/.h        the foundation: starts Serial and the display, owns the buttons, the accelerometer, the vibration, the power and the app
 src/base/display.cpp/.h     DisplayRef, the type of the library's display; display_refresh_fast, a partial refresh with a shorter waveform
@@ -60,8 +64,9 @@ src/base/buttons.cpp/.h     the four buttons (menu, back, up, down); the base lo
 src/base/button.cpp/.h      one debounced push button; owned by the buttons
 src/base/accelerometer.cpp/.h  the BMA423 on I2C: reading, direction, steps, wrist tilt; single and double taps found in its samples; the base logs only direction changes
 src/base/vibration.cpp/.h   the vibration motor: buzzes and patterns (ms on, off, on, ...) without blocking
-src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer
+src/base/power.cpp/.h       when the board light-sleeps: awake until idle, then sleeping until a button or the accelerometer; USB and charging
 src/cat/cat.cpp/.h          plays the zoom into the cat's mouth, ending all black inside it; calls did_end after; owned by the toy
+src/charging_label/charging_label.cpp/.h  "Bzz…" in the middle of the blank white screen while USB charges the battery, not over the cat or a message; owned by the app
 src/font/font.cpp/.h        text in the 10x21 px font (generated/font_10x21.h), dithered into the display's buffer; stateless functions, no init
 src/message/message.cpp/.h  white text on a black screen in the font (font.h), wrapped, left-aligned in a centred block; owned by the toy and by the messages, one each
 src/messages/messages.cpp/.h  one message at a time (message.h), up and down for the previous and the next; messages_get_random and messages_get_text for the others; owned by the app

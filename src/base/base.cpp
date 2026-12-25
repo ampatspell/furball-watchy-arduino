@@ -111,10 +111,13 @@ static void prv_did_change_power(PowerState state, void *context) {
 static void prv_log_status(BaseRef base) {
   char wakes[160];
   power_format_wakes(base->power, wakes, sizeof(wakes));
+  char usb[48] = "";
+  if (power_is_usb_connected(base->power)) {
+    snprintf(usb, sizeof(usb), " (USB, charger pin %lu mV)", (unsigned long)power_get_charger_mv(base->power));
+  }
   AccelerometerRef accelerometer = base->accelerometer;
   LOG_INFO("Status: up %lu s, %s, battery %lu mV%s, %s; accelerometer %s, pin %s, bus errors %lu", (unsigned long)(millis() / 1000),
-           power_get_state_name(power_get_state(base->power)), (unsigned long)power_get_battery_mv(base->power),
-           power_is_usb_connected(base->power) ? " (USB)" : "", wakes,
+           power_get_state_name(power_get_state(base->power)), (unsigned long)power_get_battery_mv(base->power), usb, wakes,
            accelerometer ? accelerometer_get_direction_name(accelerometer_get_direction(accelerometer)) : "missing",
            digitalRead(ACC_INT_1_PIN) == HIGH ? "high" : "low", (unsigned long)accelerometer_get_bus_error_count(accelerometer));
 }

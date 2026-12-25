@@ -1,5 +1,6 @@
 #include "app.h"
 #include "base/util.h"
+#include "charging_label/charging_label.h"
 #include "messages/messages.h"
 #include "power_label/power_label.h"
 #include "toy/toy.h"
@@ -17,12 +18,20 @@ struct App {
   BaseRef base; // not owned
   ToyRef toy;
   MessagesRef messages;
+  ChargingLabelRef charging_label;
   PowerLabelRef power_label; // NULL unless APP_SHOW_POWER_LABEL
   AppMode mode;
   uint32_t press_counts[BUTTON_ID_COUNT]; // as of the last update
   bool did_clear;                         // in this sleep: the screen has been cleared after APP_CLEAR_AFTER_MS
   bool has_timer;                         // the power's timer is set for the clear
 };
+
+// The toy's and the messages' overlay, with the app as its context: the labels.
+static void prv_overlay(DisplayRef display, void *context) {
+  AppRef app = (AppRef)context;
+  power_label_overlay(display, app->power_label); // draws nothing for NULL
+  charging_label_overlay(display, app->charging_label);
+}
 
 AppRef app_init(AppOptions options) {
   GUARD_OPTIONS(options.base, "App needs a base");
@@ -35,26 +44,30 @@ AppRef app_init(AppOptions options) {
     app->press_counts[id] = buttons_get_press_count(buttons, (ButtonId)id);
   }
 
+  // The labels before the messages and the toy, which draw them
+  app->charging_label = charging_label_init(ChargingLabelOptions{.display = base_get_display(app->base)});
+  GUARD_INIT(app->charging_label, app_deinit, app);
+
   if (APP_SHOW_POWER_LABEL) {
     app->power_label = power_label_init(PowerLabelOptions{
         .display = base_get_display(app->base),
         .power = base_get_power(app->base),
     });
-    GUARD_INIT(app->power_label, app_deinit, app); // before the messages and the toy, which draw it
+    GUARD_INIT(app->power_label, app_deinit, app);
   }
 
   app->messages = messages_init(MessagesOptions{
       .display = base_get_display(app->base),
-      .overlay = power_label_overlay,
-      .context = app->power_label, // the overlay draws nothing for NULL
+      .overlay = prv_overlay,
+      .context = app,
   });
   GUARD_INIT(app->messages, app_deinit, app);
 
   app->toy = toy_init(ToyOptions{
       .base = app->base,
       .messages = app->messages,
-      .overlay = power_label_overlay,
-      .context = app->power_label,
+      .overlay = prv_overlay,
+      .context = app,
   }); // after the messages, which it uses
   GUARD_INIT(app->toy, app_deinit, app);
 
@@ -145,6 +158,9 @@ void app_update(AppRef app) {
     break;
   }
   prv_follow_power(app); // last: the toy may have sent the board to sleep, which sleeps at the end of this loop, with the timer set
+  // Only on the blank screen, not over the cat or a message; after the toy's update and the clear, which change that
+  bool is_blank = app->mode == APP_MODE_TOY && toy_is_blank(app->toy);
+  charging_label_set_visible(app->charging_label, is_blank && power_is_charging(base_get_power(app->base)));
   power_label_update(app->power_label);
 }
 
@@ -160,7 +176,8 @@ void app_draw(AppRef app) {
     messages_draw(app->messages);
     break;
   }
-  power_label_draw(app->power_label); // only if neither drew it
+  charging_label_draw(app->charging_label); // only if neither drew it
+  power_label_draw(app->power_label);       // "
 }
 
 void app_deinit(AppRef app) {
@@ -170,5 +187,6 @@ void app_deinit(AppRef app) {
   toy_deinit(app->toy);
   messages_deinit(app->messages);
   power_label_deinit(app->power_label);
+  charging_label_deinit(app->charging_label);
   free(app);
 }

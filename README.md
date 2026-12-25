@@ -52,6 +52,8 @@ Being awake costs less too. The CPU runs at 80 MHz instead of the board's defaul
 
 While USB is plugged in, the board never actually sleeps (light sleep would cut off USB); unplug it to see it sleep. To see on the screen when it does, set `APP_SHOW_POWER_LABEL` to 1 in [src/app.cpp](src/app.cpp): `ON` at the top right while it's awake, `OFF` while it sleeps.
 
+While USB charges the battery, `Bzz…` shows in the middle of the blank white screen (after the clear, or after a restart), not over the cat or a message; it goes away once the battery is full or USB is unplugged.
+
 The serial log has a status line every minute while awake (sleeping, at the next wake): battery voltage, how many times the board slept and what woke it. The log also goes into a buffer that a reset doesn't clear; type `l` in the monitor to print it, e.g. to see what happened while it was unplugged.
 
 ## Layout
@@ -67,6 +69,7 @@ src/messages/       the messages screen, and the random pick for the toy
 src/message/        white text on black, wrapped, in a centred block
 src/font/           text in the 10x21 px font, dithered onto the panel
 src/sleeping/       the circle shown while the board sleeps
+src/charging_label/ "Bzz…" in the middle of the blank screen while USB charges the battery
 src/power_label/    ON / OFF at the top right, for debugging sleep (off by default)
 src/generated/      bitmaps made by tools/image.py, and the font made by tools/font/font.py
 tools/              upload, format, image and font scripts, and the source image

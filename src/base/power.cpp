@@ -6,6 +6,14 @@
 
 #define POWER_AWAKE_DELAY_MS 5 // between loops when not sleeping: lets the CPU idle
 
+// The charger (TP4054) pulls its STAT pin low while it charges and lets it go when the battery is full. CHRG_STATUS_PIN isn't on STAT
+// itself but between 51k to USB's 5 V and 100k to STAT, so it's at 3.3 V while charging and higher when not: both read HIGH, and both are
+// more than the ADC can measure. The pin's own pull-down brings them into its range: 1250 to 1300 mV charging (measured), about 1530 not
+// (calculated from the pull-down, which measured as 17k at 0.5 V and 31k at 2.5 V). The status log has the voltage.
+#define POWER_CHARGING_MAX_MV 1420  // on CHRG_STATUS_PIN: below it, it charges
+#define POWER_CHARGING_CHECK_MS 200 // how often it's read, with USB plugged in
+#define POWER_CHARGING_HOLD_MS 1000 // a change counts once it has been read for this long
+
 typedef struct {
   uint8_t pin;
   gpio_int_type_t level; // that wakes the board
@@ -26,9 +34,12 @@ static const PowerWakePin s_wake_pins[] = {
 struct Power {
   PowerOptions options;
   PowerState state;
-  uint32_t active_ms;    // last power_wake, or init
-  uint32_t sleeping_ms;  // when it went to sleeping
-  bool is_usb_connected; // as of the last update
+  uint32_t active_ms;          // last power_wake, or init
+  uint32_t sleeping_ms;        // when it went to sleeping
+  bool is_usb_connected;       // as of the last update
+  bool is_charging;            // "
+  uint32_t charging_check_ms;  // last read of the charger's status
+  uint32_t charging_steady_ms; // last read that agreed with is_charging
   uint32_t sleep_count;
   uint32_t wake_counts[POWER_WAKE_PIN_COUNT]; // by the pins active after the wake; a wake can count for more than one
   bool has_timer;
@@ -77,6 +88,9 @@ PowerRef power_init(PowerOptions options) {
   power->active_ms = millis();
   pinMode(USB_DET_PIN, INPUT);
   power->is_usb_connected = power_is_usb_connected(power);
+  analogReadMilliVolts(CHRG_STATUS_PIN); // the first read sets the pin up without pulls, later ones leave it: so the pull-down after it
+  gpio_pulldown_en((gpio_num_t)CHRG_STATUS_PIN);
+  power->charging_steady_ms = millis();
   for (size_t i = 0; i < sizeof(s_wake_pins) / sizeof(s_wake_pins[0]); i++) {
     gpio_num_t pin = (gpio_num_t)s_wake_pins[i].pin;
     gpio_sleep_sel_dis(pin); // keep the pin's pull-up and input while asleep
@@ -101,6 +115,34 @@ void power_rest(PowerRef power) {
   prv_set_state(power, POWER_STATE_SLEEPING);
 }
 
+static void prv_set_charging(PowerRef power, bool is_charging) {
+  if (is_charging == power->is_charging) {
+    return;
+  }
+  power->is_charging = is_charging;
+  LOG_INFO("Power: %s, charger pin %lu mV", is_charging ? "charging" : "not charging", (unsigned long)power_get_charger_mv(power));
+}
+
+static void prv_update_charging(PowerRef power) {
+  uint32_t now = millis();
+  if (!power->is_usb_connected) {
+    power->charging_steady_ms = now;
+    prv_set_charging(power, false);
+    return;
+  }
+  if (now - power->charging_check_ms < POWER_CHARGING_CHECK_MS) {
+    return;
+  }
+  power->charging_check_ms = now;
+  bool is_charging = power_get_charger_mv(power) < POWER_CHARGING_MAX_MV;
+  if (is_charging == power->is_charging) {
+    power->charging_steady_ms = now;
+  } else if (now - power->charging_steady_ms >= POWER_CHARGING_HOLD_MS) {
+    power->charging_steady_ms = now;
+    prv_set_charging(power, is_charging);
+  }
+}
+
 void power_update(PowerRef power) {
   if (!power) {
     return;
@@ -110,6 +152,7 @@ void power_update(PowerRef power) {
     power->is_usb_connected = is_usb_connected;
     LOG_INFO("Power: USB %s", is_usb_connected ? "connected" : "disconnected");
   }
+  prv_update_charging(power);
   if (power->state == POWER_STATE_SLEEPING) {
     return;
   }
@@ -119,7 +162,8 @@ void power_update(PowerRef power) {
 }
 
 void power_sleep(PowerRef power) {
-  if (!power || power->state != POWER_STATE_SLEEPING || power_is_usb_connected(power)) {
+  // Also by the last update: unplugged since, the loop has to run once more, for the app to show it before the board sleeps
+  if (!power || power->state != POWER_STATE_SLEEPING || power->is_usb_connected || power_is_usb_connected(power)) {
     delay(POWER_AWAKE_DELAY_MS);
     return;
   }
@@ -159,6 +203,14 @@ uint32_t power_get_sleeping_ms(PowerRef power) {
 
 bool power_is_usb_connected(PowerRef power) {
   return power ? digitalRead(USB_DET_PIN) == HIGH : false;
+}
+
+bool power_is_charging(PowerRef power) {
+  return power ? power->is_charging : false;
+}
+
+uint32_t power_get_charger_mv(PowerRef power) {
+  return power ? analogReadMilliVolts(CHRG_STATUS_PIN) : 0;
 }
 
 uint32_t power_get_battery_mv(PowerRef power) {

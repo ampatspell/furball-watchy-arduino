@@ -24,6 +24,10 @@ ToyRef toy_init(ToyOptions options);
 // for NULL.
 void toy_stop(ToyRef toy);
 
+// Whether the toy's screen is blank white: from the start, and after toy_stop, until the cat plays. As of the last update; what toy_draw
+// draws, not what others have drawn since. false for NULL.
+bool toy_is_blank(ToyRef toy);
+
 // State and input, no drawing. Called by the app on every loop, before toy_draw. No-op for NULL.
 void toy_update(ToyRef toy);
 
