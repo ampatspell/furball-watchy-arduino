@@ -6,7 +6,7 @@ A sketch for the [Watchy V3](https://watchy.sqfmi.com) (ESP32-S3, 1.54" 200x200 
 
 ![The watch: face down, face up, the zoom and a message](src/assets/IMG_5221.gif)
 
-Turning it face down again stops whatever is playing, and the next face up starts over. In between, the board light-sleeps. To have a small circle at the top left of the screen show when it's asleep, set `TOY_SHOW_SLEEPING` to 1 in [src/toy/toy.cpp](src/toy/toy.cpp).
+Turning it face down again stops whatever is playing, and the next face up starts over. In between, the board light-sleeps (see [Sleep and battery](#sleep-and-battery)), and after a minute of sleep the screen is cleared white. To have a small circle at the top left of the screen show when it's asleep, set `TOY_SHOW_SLEEPING` to 1 in [src/toy/toy.cpp](src/toy/toy.cpp).
 
 The back button switches to the messages screen: all the messages, one at a time, with up and down for the previous and the next. Back again returns to the cat. Set `APP_SHOW_MESSAGES` to 0 in [src/app.cpp](src/app.cpp) to turn the screen off; back then does nothing.
 
@@ -37,7 +37,20 @@ To only build:
   --build-path build .
 ```
 
-While USB is plugged in, the board never actually sleeps (light sleep would cut off USB); unplug it to see it sleep.
+## Sleep and battery
+
+After 2 s with no button press and no turn, the board goes to sleep. It light-sleeps, not deep-sleeps, so everything in RAM survives, and it wakes on:
+
+- a button,
+- the watch moving (the accelerometer's any-motion feature; a bump that doesn't turn the watch over puts it straight back to sleep),
+- USB being plugged in,
+- once, a timer for the screen clear a minute into the sleep.
+
+After the clear, nothing wakes a watch lying still. While it sleeps, the accelerometer runs in low power: 50 Hz instead of 200 Hz, duty-cycled, with no taps. A turn has to last a moment before it counts, so a bump doesn't wake the watch.
+
+While USB is plugged in, the board never actually sleeps (light sleep would cut off USB); unplug it to see it sleep. To see on the screen when it does, set `APP_SHOW_POWER_LABEL` to 1 in [src/app.cpp](src/app.cpp): `ON` at the top right while it's awake, `OFF` while it sleeps.
+
+The serial log has a status line every minute while awake (sleeping, at the next wake): battery voltage, how many times the board slept and what woke it. The log also goes into a buffer that a reset doesn't clear; type `l` in the monitor to print it, e.g. to see what happened while it was unplugged.
 
 ## Layout
 
@@ -52,6 +65,7 @@ src/messages/       the messages screen, and the random pick for the toy
 src/message/        white text on black, wrapped, in a centred block
 src/font/           text in the 10x21 px font, dithered onto the panel
 src/sleeping/       the circle shown while the board sleeps
+src/power_label/    ON / OFF at the top right, for debugging sleep (off by default)
 src/generated/      bitmaps made by tools/image.py, and the font made by tools/font/font.py
 tools/              upload, format, image and font scripts, and the source image
 ```
