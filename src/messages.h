@@ -150,4 +150,6 @@ static const char *const s_messages[] = {
     "Ko tev atkal vajag?",
     "Viss ir nakts.",
     "Liec roku priekšā kad tu šķaudi.",
+    "Ej pagulēt.",
+    "Kur tu biji?",
 };
