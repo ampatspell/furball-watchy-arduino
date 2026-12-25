@@ -19,7 +19,7 @@ To add a message, add it to [src/messages.h](src/messages.h). Only characters in
 - The **Watchy** library, which brings in GxEPD2 and Adafruit GFX
 - Optional: `clang-format` (Homebrew) for `tools/format.sh`, `cloc` (Homebrew) for `tools/cloc.sh`, and [`uv`](https://docs.astral.sh/uv/) for `tools/image.py` and `tools/font/font.py`
 
-Board options and the serial port are in [.vscode/arduino.yaml](.vscode/arduino.yaml); change `port` to the one your watch shows up on. Keep `USBMode=hwcdc` and `CDCOnBoot=cdc`: the serial log goes over USB.
+Board options and the serial port are in [.vscode/arduino.yaml](.vscode/arduino.yaml); change `port` to the one your watch shows up on. Keep `USBMode=hwcdc` and `CDCOnBoot=cdc`: the serial log goes over USB. `CPUFreq=80` saves battery (see [Sleep and battery](#sleep-and-battery)).
 
 ## Build and upload
 
@@ -47,6 +47,8 @@ After 2 s with no button press and no turn, the board goes to sleep. It light-sl
 - once, a timer for the screen clear a minute into the sleep.
 
 After the clear, nothing wakes a watch lying still. While it sleeps, the accelerometer runs in low power: 50 Hz instead of 200 Hz, duty-cycled, with no taps. A turn has to last a moment before it counts, so a bump doesn't wake the watch.
+
+Being awake costs less too. The CPU runs at 80 MHz instead of the board's default 240, which draws less current (`CPUFreq=80` in [.vscode/arduino.yaml](.vscode/arduino.yaml); 160 is the middle ground if something gets too slow). I2C to the accelerometer runs at 400 kHz instead of 100, so its reads take a quarter of the time (`I2C_HZ` in [src/base/base.cpp](src/base/base.cpp); back to 100000 if the status line shows bus errors).
 
 While USB is plugged in, the board never actually sleeps (light sleep would cut off USB); unplug it to see it sleep. To see on the screen when it does, set `APP_SHOW_POWER_LABEL` to 1 in [src/app.cpp](src/app.cpp): `ON` at the top right while it's awake, `OFF` while it sleeps.
 
