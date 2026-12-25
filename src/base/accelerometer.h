@@ -43,8 +43,8 @@ typedef struct {
 // counts steps and detects wrist tilts in the sensor itself, and finds taps in the samples the sensor queues (200 a
 // second): a sharp change between two samples is a tap, and two taps within 400 ms make a double tap instead (so a
 // single tap is reported 400 ms late). Raises the interrupt pin (ACC_INT_1_PIN), which wakes a sleeping board (power.h),
-// only when the watch moves; steps and tilts don't. Blocks while it uploads the sensor's feature config (about 6 KB at 100 kHz, so
-// likely most of a second; it logs how long). Handlers run from accelerometer_update. Create only one. Returns NULL if
+// only when the watch moves; steps and tilts don't. Blocks while it uploads the sensor's feature config (about 6 KB at 400 kHz, so
+// likely a few hundred ms; it logs how long). Handlers run from accelerometer_update. Create only one. Returns NULL if
 // the sensor doesn't answer or allocation fails. Owned by the base (base.h).
 AccelerometerRef accelerometer_init(AccelerometerOptions options);
 

@@ -4,6 +4,7 @@
 
 #define SERIAL_BAUD 115200
 #define SERIAL_WAIT_MS 2000  // how long to wait on boot for the USB serial monitor, so it gets the first logs
+#define I2C_HZ 400000        // fast mode, which the accelerometer (the only device on the bus) takes: reads take a quarter of the time
 #define I2C_RECOVER_CLOCKS 9 // a device stuck mid-byte lets go of SDA within 8 clocks and its acknowledge
 #define IDLE_MS 2000         // without buttons, taps, tilts or turns, before the board sleeps; the app keeps it awake while it animates
 #define STATUS_MS 60000      // how often it logs its status, awake or sleeping; sleeping, on the first wake after
@@ -155,7 +156,7 @@ BaseRef base_init(void) {
   GUARD_INIT(base->buttons, base_deinit, base);
 
   prv_i2c_recover();
-  Wire.begin(WATCHY_V3_SDA, WATCHY_V3_SCL); // the accelerometer's I2C bus
+  Wire.begin(WATCHY_V3_SDA, WATCHY_V3_SCL, I2C_HZ); // the accelerometer's I2C bus
   base->accelerometer = accelerometer_init(AccelerometerOptions{
       .handlers =
           AccelerometerHandlers{
