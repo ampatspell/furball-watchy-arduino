@@ -193,10 +193,12 @@ void base_loop(BaseRef base) {
   vibration_update(base->vibration);
   prv_update_status(base);
   power_update(base->power); // before the app, so it can show the change before the board sleeps
+  // Before the board can sleep at the end of this loop; from here, not the power's handler, which a press can run during a refresh
+  accelerometer_set_low_power(base->accelerometer, power_get_state(base->power) == POWER_STATE_SLEEPING);
   app_update(base->app);
   app_draw(base->app);
   if (accelerometer_is_busy(base->accelerometer)) {
-    delay(5); // a single tap is due soon: don't wait for the next wake
+    delay(5); // a single tap is due soon, or a turn: don't wait for the next wake
   } else if (vibration_is_playing(base->vibration)) {
     delay(5); // nothing would wake the board to turn the motor off on time
   } else {

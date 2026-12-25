@@ -45,8 +45,8 @@ MessagesRef messages_init(MessagesOptions options) {
 
   messages->message = message_init(MessageOptions{
       .display = options.display,
-      .overlay = NULL,
-      .context = NULL,
+      .overlay = options.overlay,
+      .context = options.context,
   });
   GUARD_INIT(messages->message, messages_deinit, messages);
 

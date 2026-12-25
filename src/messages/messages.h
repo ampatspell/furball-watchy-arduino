@@ -5,7 +5,9 @@
 typedef struct Messages *MessagesRef; // opaque: struct is only defined in messages.cpp
 
 typedef struct {
-  DisplayRef display; // already set up; not owned, must outlive the messages
+  DisplayRef display;     // already set up; not owned, must outlive the messages
+  DisplayOverlay overlay; // on top of every message, before the refresh; may be NULL
+  void *context;          // handed to overlay
 } MessagesOptions;
 
 // How many messages there are (src/messages.h); always at least 1.

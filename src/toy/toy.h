@@ -6,8 +6,10 @@
 typedef struct Toy *ToyRef; // opaque: struct is only defined in toy.cpp
 
 typedef struct {
-  BaseRef base;         // its display and accelerometer have to be set up already; not owned, must outlive the toy
-  MessagesRef messages; // where the message comes from (messages_get_random); not owned, must outlive the toy
+  BaseRef base;           // its display and accelerometer have to be set up already; not owned, must outlive the toy
+  MessagesRef messages;   // where the message comes from (messages_get_random); not owned, must outlive the toy
+  DisplayOverlay overlay; // on top of everything the toy draws, after the circle, before the refresh; may be NULL
+  void *context;          // handed to overlay
 } ToyOptions;
 
 // The cat toy. Once the watch has been face down, turning it face up plays the cat (cat.h), vibrates for 2 s

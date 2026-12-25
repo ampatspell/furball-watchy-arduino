@@ -19,7 +19,7 @@ typedef struct {
 
 // When the board sleeps. Awake, the loop runs as usual; after idle_ms without power_wake it goes to sleeping, and
 // power_sleep then light-sleeps the board until a button is pressed, the accelerometer raises its interrupt pin
-// (ACC_INT_1_PIN, high), or USB is plugged in. RAM, millis and the sensors keep going; the code
+// (ACC_INT_1_PIN, high), USB is plugged in, or the timer (power_set_timer) is due. RAM, millis and the sensors keep going; the code
 // continues after power_sleep. Starts awake. Create only one. Returns NULL for an idle_ms of 0 or if allocation fails.
 // Owned by the base (base.h).
 PowerRef power_init(PowerOptions options);
@@ -41,6 +41,11 @@ void power_update(PowerRef power);
 // Returns at once if a wake pin is already active, such as a button still held. No-op for NULL.
 void power_sleep(PowerRef power);
 
+// Wakes the board from power_sleep ms from now, for something due then while nothing else may happen; 0 for no timer. Holds
+// for every power_sleep until set again: once it's due, power_sleep doesn't light-sleep, so set it to 0 (or later) when done.
+// No-op for NULL.
+void power_set_timer(PowerRef power, uint32_t ms);
+
 // POWER_STATE_AWAKE for NULL.
 PowerState power_get_state(PowerRef power);
 
@@ -56,7 +61,7 @@ bool power_is_usb_connected(PowerRef power);
 uint32_t power_get_battery_mv(PowerRef power);
 
 // For logs: how many times power_sleep light-slept since init, and what woke it, by the wake pins active right after, e.g.
-// "120 sleeps, woken by accelerometer 118, back button 2, other 0". "" for NULL.
+// "120 sleeps, woken by accelerometer 110, back button 2, timer 8, other 0". "" for NULL.
 void power_format_wakes(PowerRef power, char *text, size_t size);
 
 // For logs, e.g. "sleeping". NULL for a value that isn't a PowerState.

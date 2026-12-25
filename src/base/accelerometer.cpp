@@ -7,6 +7,11 @@
 #define ACCELEROMETER_FIFO_POLL_MS 20 // taps: reads the samples the sensor queued since
 #define ACCELEROMETER_LSB_PER_G 1024  // 12-bit readings over ±2 g
 
+// A direction is the axis gravity pulls hardest along. A bump, or noise at about 45°, flips it for a read or two, which would wake the
+// board for a turn it didn't make.
+#define ACCELEROMETER_DIRECTION_MIN_MG 700  // the axis has to read at least this (about 45° from it), or the read keeps the last direction
+#define ACCELEROMETER_DIRECTION_HOLD_MS 100 // a new direction counts once it has been read this long, with nothing else read in between
+
 // Taps are found in the sensor's samples, not by the sensor: its tap feature does either single or double taps, and
 // in single mode it takes a double tap for a step.
 #define ACCELEROMETER_SAMPLE_MS 5       // 200 Hz
@@ -18,7 +23,11 @@
 #define ACCELEROMETER_FIFO_CHUNK_FRAMES 20 // per I2C read: 120 bytes, Wire's buffer is 128
 #define ACCELEROMETER_FIFO_FULL_FRAMES 160 // of 170 (1 KB): more means it overflowed and dropped the oldest
 #define ACCELEROMETER_FIFO_FLUSH 0xB0      // to BMA4_CMD_ADDR
-#define ACCELEROMETER_FIFO_WAKE_FRAMES 50  // raises the interrupt pin at this many (0.25 s), to wake a sleeping board
+
+// The interrupt pin, which wakes a sleeping board, is raised only when the watch moves: the sensor's any-motion feature, which runs at
+// 50 Hz whatever the sample rate.
+#define ACCELEROMETER_MOTION_THRESHOLD 0xAA // change from the last 50 Hz sample, in 1/2048 g: 83 mg, the driver's default
+#define ACCELEROMETER_MOTION_SAMPLES 5      // of 50 Hz, in a row over the threshold: 100 ms, the driver's default
 
 #define ACCELEROMETER_PROBLEM_LOG_MS 1000 // logs bus errors, overflows and a stuck pin at most this often
 
@@ -32,7 +41,10 @@ struct Accelerometer {
   uint32_t read_ms;
   uint32_t fifo_read_ms;
   AccelerometerReading reading;
+  bool is_low_power; // as set up in the sensor
   AccelerometerDirection direction;
+  AccelerometerDirection next_direction; // read since next_direction_ms, not held long enough yet; UNKNOWN for none
+  uint32_t next_direction_ms;
   uint32_t steps;
   bool has_sample; // previous sample, to compare the next with; false after a gap
   int16_t sample_x, sample_y, sample_z;
@@ -86,7 +98,37 @@ static void prv_delay(uint32_t ms) {
   delay(ms);
 }
 
-// Same setup as the library's Watchy::_bmaConfig, minus the interrupt pin: the base polls instead.
+// Normal: 200 Hz for the taps (ACCELEROMETER_SAMPLE_MS: they last a few ms), queued in the FIFO. Low power: 50 Hz, the least the
+// sensor's features (steps, tilts, any-motion) run at, averaged over 2 samples, duty-cycled with advanced power save, and nothing queued.
+// Writes go while advanced power save is off: with it on, the sensor needs 450 us between writes.
+static uint16_t prv_set_power(AccelerometerRef accelerometer, bool is_low_power) {
+  struct bma4_dev *dev = &accelerometer->dev;
+  uint16_t result = BMA4_OK;
+  if (!is_low_power) {
+    result |= bma4_set_advance_power_save(BMA4_DISABLE, dev);
+    delay(1); // as the driver waits after it, for the sensor's time to sync
+  }
+  struct bma4_accel_config config = {
+      .odr = is_low_power ? BMA4_OUTPUT_DATA_RATE_50HZ : BMA4_OUTPUT_DATA_RATE_200HZ,
+      .bandwidth = is_low_power ? BMA4_ACCEL_OSR2_AVG2 : BMA4_ACCEL_NORMAL_AVG4,
+      .perf_mode = is_low_power ? BMA4_CIC_AVG_MODE : BMA4_CONTINUOUS_MODE,
+      .range = BMA4_ACCEL_RANGE_2G,
+  };
+  result |= bma4_set_accel_config(&config, dev);
+  uint8_t fifo_config_1 = is_low_power ? 0 : BMA4_FIFO_ACCEL; // accelerometer only, no headers, filtered, every sample
+  uint8_t flush = ACCELEROMETER_FIFO_FLUSH;
+  result |= prv_write(dev->dev_addr, BMA4_FIFO_CONFIG_1_ADDR, &fifo_config_1, 1);
+  result |= prv_write(dev->dev_addr, BMA4_CMD_ADDR, &flush, 1);
+  accelerometer->has_sample = false; // a gap in the samples
+  accelerometer->has_pending_tap = false;
+  if (is_low_power) {
+    result |= bma4_set_advance_power_save(BMA4_ENABLE, dev);
+  }
+  accelerometer->is_low_power = is_low_power;
+  return result;
+}
+
+// Same setup as the library's Watchy::_bmaConfig, but the interrupt pin is raised only on motion: the base polls the rest.
 static bool prv_configure(AccelerometerRef accelerometer) {
   struct bma4_dev *dev = &accelerometer->dev;
   dev->dev_addr = BMA4_I2C_ADDR_PRIMARY;
@@ -119,13 +161,9 @@ static bool prv_configure(AccelerometerRef accelerometer) {
     return false;
   }
 
-  struct bma4_accel_config config = {
-      .odr = BMA4_OUTPUT_DATA_RATE_200HZ, // ACCELEROMETER_SAMPLE_MS: taps last a few ms
-      .bandwidth = BMA4_ACCEL_NORMAL_AVG4,
-      .perf_mode = BMA4_CONTINUOUS_MODE,
-      .range = BMA4_ACCEL_RANGE_2G,
-  };
-  result |= bma4_set_accel_config(&config, dev);
+  uint8_t fifo_config_0 = 0x00; // no stop when full: keeps the newest
+  result |= prv_write(dev->dev_addr, BMA4_FIFO_CONFIG_0_ADDR, &fifo_config_0, 1);
+  result |= prv_set_power(accelerometer, false);
   result |= bma4_set_accel_enable(BMA4_ENABLE, dev); // before the features, which need it
 
   struct bma423_axes_remap remap = {
@@ -139,23 +177,20 @@ static bool prv_configure(AccelerometerRef accelerometer) {
   result |= bma423_set_remap_axes(&remap, dev); // the wrist tilt needs the axes as worn
 
   result |= bma423_step_detector_enable(BMA4_ENABLE, dev);
-  result |= bma423_feature_enable(BMA423_STEP_CNTR | BMA423_TILT, BMA4_ENABLE, dev);
+  struct bma423_anymotion_config any_motion = {
+      .duration = ACCELEROMETER_MOTION_SAMPLES,
+      .threshold = ACCELEROMETER_MOTION_THRESHOLD,
+      .nomotion_sel = 0, // any-motion
+  };
+  result |= bma423_set_any_motion_config(&any_motion, dev);
+  result |= bma423_anymotion_enable_axis(BMA423_ALL_AXIS_EN, dev); // what turns it on
+  result |= bma423_feature_enable(BMA423_STEP_CNTR | BMA423_TILT | BMA423_ANY_MOTION, BMA4_ENABLE, dev);
   result |= bma423_reset_step_counter(dev);
-
-  // Queue the samples for the tap detection: accelerometer only, no headers, filtered, every sample
-  uint8_t fifo_config_0 = 0x00; // no stop when full: keeps the newest
-  uint8_t fifo_config_1 = BMA4_FIFO_ACCEL;
-  uint8_t flush = ACCELEROMETER_FIFO_FLUSH;
-  result |= prv_write(dev->dev_addr, BMA4_FIFO_CONFIG_0_ADDR, &fifo_config_0, 1);
-  result |= prv_write(dev->dev_addr, BMA4_FIFO_CONFIG_1_ADDR, &fifo_config_1, 1);
-  result |= prv_write(dev->dev_addr, BMA4_CMD_ADDR, &flush, 1);
-  uint16_t watermark = ACCELEROMETER_FIFO_WAKE_FRAMES * ACCELEROMETER_FIFO_FRAME; // in bytes
-  uint8_t watermark_bytes[2] = {(uint8_t)(watermark & 0xFF), (uint8_t)(watermark >> 8)};
-  result |= prv_write(dev->dev_addr, BMA4_FIFO_WTM_0_ADDR, watermark_bytes, 2);
 
   // Latched, so the status register keeps each event until accelerometer_update reads (and clears) it
   result |= bma4_set_interrupt_mode(BMA4_LATCH_MODE, dev);
-  // On the interrupt pin (ACC_INT_1_PIN), high until read: wakes the board from light sleep (power.h)
+  // On the interrupt pin (ACC_INT_1_PIN), high until read: wakes the board from light sleep (power.h). Only motion: steps and tilts are
+  // polled, and would wake it on every step
   struct bma4_int_pin_config pin_config = {
       .edge_ctrl = BMA4_LEVEL_TRIGGER,
       .lvl = BMA4_ACTIVE_HIGH,
@@ -164,7 +199,7 @@ static bool prv_configure(AccelerometerRef accelerometer) {
       .input_en = BMA4_INPUT_DISABLE,
   };
   result |= bma4_set_int_pin_config(&pin_config, BMA4_INTR1_MAP, dev);
-  result |= bma423_map_interrupt(BMA4_INTR1_MAP, BMA423_STEP_CNTR_INT | BMA423_TILT_INT | BMA4_FIFO_WM_INT, BMA4_ENABLE, dev);
+  result |= bma423_map_interrupt(BMA4_INTR1_MAP, BMA423_ANY_NO_MOTION_INT, BMA4_ENABLE, dev);
   if (result != BMA4_OK) {
     LOG_ERROR("Accelerometer setup failed (%u)", result);
     return false;
@@ -176,11 +211,14 @@ static int16_t prv_to_mg(int16_t value) {
   return (int16_t)((int32_t)value * 1000 / ACCELEROMETER_LSB_PER_G);
 }
 
-// As the library's BMA423::getDirection
+// As the library's BMA423::getDirection, but UNKNOWN when no axis reads ACCELEROMETER_DIRECTION_MIN_MG.
 static AccelerometerDirection prv_get_direction(AccelerometerReading reading) {
   int abs_x = abs(reading.x);
   int abs_y = abs(reading.y);
   int abs_z = abs(reading.z);
+  if (MAX(abs_x, MAX(abs_y, abs_z)) < ACCELEROMETER_DIRECTION_MIN_MG) {
+    return ACCELEROMETER_DIRECTION_UNKNOWN;
+  }
   if (abs_z > abs_x && abs_z > abs_y) {
     return reading.z > 0 ? ACCELEROMETER_DIRECTION_FACE_DOWN : ACCELEROMETER_DIRECTION_FACE_UP;
   }
@@ -198,12 +236,26 @@ static void prv_read_motion(AccelerometerRef accelerometer) {
   accelerometer->reading = AccelerometerReading{.x = prv_to_mg(raw.x), .y = prv_to_mg(raw.y), .z = prv_to_mg(raw.z)};
 
   AccelerometerDirection direction = prv_get_direction(accelerometer->reading);
-  if (direction == accelerometer->direction) {
+  if (direction == ACCELEROMETER_DIRECTION_UNKNOWN || direction == accelerometer->direction) {
+    accelerometer->next_direction = ACCELEROMETER_DIRECTION_UNKNOWN; // a bump, or back where it was
     return;
   }
-  bool is_first = accelerometer->direction == ACCELEROMETER_DIRECTION_UNKNOWN;
+  if (accelerometer->direction == ACCELEROMETER_DIRECTION_UNKNOWN) {
+    accelerometer->direction = direction; // the first: no handler, and nothing to hold against
+    return;
+  }
+  uint32_t now = millis();
+  if (direction != accelerometer->next_direction) {
+    accelerometer->next_direction = direction;
+    accelerometer->next_direction_ms = now;
+    return;
+  }
+  if (now - accelerometer->next_direction_ms < ACCELEROMETER_DIRECTION_HOLD_MS) {
+    return;
+  }
+  accelerometer->next_direction = ACCELEROMETER_DIRECTION_UNKNOWN;
   accelerometer->direction = direction;
-  if (!is_first && accelerometer->options.handlers.did_change_direction) {
+  if (accelerometer->options.handlers.did_change_direction) {
     accelerometer->options.handlers.did_change_direction(direction, accelerometer->options.context);
   }
 }
@@ -350,7 +402,8 @@ void accelerometer_update(AccelerometerRef accelerometer) {
   uint32_t now = millis();
   // Raised: something to read, and it may have woken the board, which would wake again at once if it slept now
   bool is_raised = digitalRead(ACC_INT_1_PIN) == HIGH;
-  if (is_raised || !accelerometer->has_read || now - accelerometer->fifo_read_ms >= ACCELEROMETER_FIFO_POLL_MS) {
+  bool should_read_fifo = is_raised || !accelerometer->has_read || now - accelerometer->fifo_read_ms >= ACCELEROMETER_FIFO_POLL_MS;
+  if (!accelerometer->is_low_power && should_read_fifo) { // low power queues nothing
     accelerometer->fifo_read_ms = now;
     prv_read_fifo(accelerometer, now);
   }
@@ -384,7 +437,15 @@ uint32_t accelerometer_get_steps(AccelerometerRef accelerometer) {
 }
 
 bool accelerometer_is_busy(AccelerometerRef accelerometer) {
-  return accelerometer ? accelerometer->has_pending_tap : false;
+  return accelerometer ? accelerometer->has_pending_tap || accelerometer->next_direction != ACCELEROMETER_DIRECTION_UNKNOWN : false;
+}
+
+void accelerometer_set_low_power(AccelerometerRef accelerometer, bool is_low_power) {
+  if (!accelerometer || is_low_power == accelerometer->is_low_power) {
+    return;
+  }
+  uint16_t result = prv_set_power(accelerometer, is_low_power);
+  LOG_INFO("Accelerometer: %s power%s", is_low_power ? "low" : "normal", result == BMA4_OK ? "" : ", failed");
 }
 
 uint32_t accelerometer_get_bus_error_count(AccelerometerRef accelerometer) {

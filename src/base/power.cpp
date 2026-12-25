@@ -31,11 +31,18 @@ struct Power {
   bool is_usb_connected; // as of the last update
   uint32_t sleep_count;
   uint32_t wake_counts[POWER_WAKE_PIN_COUNT]; // by the pins active after the wake; a wake can count for more than one
-  uint32_t other_wake_count;                  // none of them was active any more
+  bool has_timer;
+  uint32_t timer_ms;         // when it's due, in millis
+  uint32_t timer_wake_count; // the timer was due
+  uint32_t other_wake_count; // none of them was active any more
 };
 
 // Counts the wake by the pins that are active now.
 static void prv_count_wake(PowerRef power) {
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {
+    power->timer_wake_count++;
+    return;
+  }
   bool did_count = false;
   for (size_t i = 0; i < POWER_WAKE_PIN_COUNT; i++) {
     int active = s_wake_pins[i].level == GPIO_INTR_HIGH_LEVEL ? HIGH : LOW;
@@ -116,9 +123,27 @@ void power_sleep(PowerRef power) {
     delay(POWER_AWAKE_DELAY_MS);
     return;
   }
+  if (power->has_timer) {
+    int32_t timer_in_ms = (int32_t)(power->timer_ms - millis());
+    if (timer_in_ms <= 0) {
+      delay(POWER_AWAKE_DELAY_MS); // due: the loop runs again for it
+      return;
+    }
+    esp_sleep_enable_timer_wakeup((uint64_t)timer_in_ms * 1000); // us
+  } else {
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  }
   power->sleep_count++;
-  esp_light_sleep_start(); // no log: the accelerometer wakes it 4 times a second; power_format_wakes counts them
+  esp_light_sleep_start(); // no log: moving the watch wakes it, often while worn; power_format_wakes counts them
   prv_count_wake(power);
+}
+
+void power_set_timer(PowerRef power, uint32_t ms) {
+  if (!power) {
+    return;
+  }
+  power->has_timer = ms > 0;
+  power->timer_ms = millis() + ms;
 }
 
 PowerState power_get_state(PowerRef power) {
@@ -158,7 +183,8 @@ void power_format_wakes(PowerRef power, char *text, size_t size) {
     }
   }
   if (length > 0 && (size_t)length < size) {
-    snprintf(text + length, size - length, " other %lu", (unsigned long)power->other_wake_count);
+    snprintf(text + length, size - length, " timer %lu, other %lu", (unsigned long)power->timer_wake_count,
+             (unsigned long)power->other_wake_count);
   }
 }
 
@@ -179,5 +205,6 @@ void power_deinit(PowerRef power) {
   for (size_t i = 0; i < sizeof(s_wake_pins) / sizeof(s_wake_pins[0]); i++) {
     gpio_wakeup_disable((gpio_num_t)s_wake_pins[i].pin);
   }
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   free(power);
 }

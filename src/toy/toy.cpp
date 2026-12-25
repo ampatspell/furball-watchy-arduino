@@ -27,8 +27,10 @@ typedef enum {
 } ToyScreen;
 
 struct Toy {
-  BaseRef base;         // not owned
-  MessagesRef messages; // not owned
+  BaseRef base;           // not owned
+  MessagesRef messages;   // not owned
+  DisplayOverlay overlay; // the app's, on top of the circle; may be NULL
+  void *context;          // handed to overlay
   CatRef cat;
   MessageRef message;
   SleepingRef sleeping;
@@ -40,11 +42,22 @@ struct Toy {
   AccelerometerDirection direction; // as of the last update
 };
 
+// The cat's and the message's overlay, with the toy as its context: the circle, then the app's overlay.
+static void prv_overlay(DisplayRef display, void *context) {
+  ToyRef toy = (ToyRef)context;
+  sleeping_overlay(display, toy->sleeping);
+  if (toy->overlay) {
+    toy->overlay(display, toy->context);
+  }
+}
+
 ToyRef toy_init(ToyOptions options) {
   GUARD_OPTIONS(options.base && options.messages, "Toy needs a base and the messages");
   ALLOC_REF(ToyRef, toy);
   toy->base = options.base;
   toy->messages = options.messages;
+  toy->overlay = options.overlay;
+  toy->context = options.context;
   toy->phase = TOY_PHASE_WAITING;
   toy->direction = ACCELEROMETER_DIRECTION_UNKNOWN;
   toy->screen = TOY_SCREEN_BLANK;
@@ -56,15 +69,15 @@ ToyRef toy_init(ToyOptions options) {
   toy->cat = cat_init(CatOptions{
       .display = base_get_display(toy->base),
       .did_end = NULL,
-      .overlay = sleeping_overlay,
-      .context = toy->sleeping,
+      .overlay = prv_overlay,
+      .context = toy,
   });
   GUARD_INIT(toy->cat, toy_deinit, toy);
 
   toy->message = message_init(MessageOptions{
       .display = base_get_display(toy->base),
-      .overlay = sleeping_overlay,
-      .context = toy->sleeping,
+      .overlay = prv_overlay,
+      .context = toy,
   });
   GUARD_INIT(toy->message, toy_deinit, toy);
 
@@ -184,7 +197,7 @@ void toy_update(ToyRef toy) {
   cat_update(toy->cat);
 }
 
-// Clears the panel white after toy_stop, with the circle on top if it's shown.
+// Clears the panel white after toy_stop, with the circle on top if it's shown, and the app's overlay.
 static void prv_clear(ToyRef toy) {
   if (!toy->should_clear) {
     return;
@@ -193,7 +206,7 @@ static void prv_clear(ToyRef toy) {
   DisplayRef display = base_get_display(toy->base);
   display->setFullWindow();
   display->fillScreen(GxEPD_WHITE);
-  sleeping_overlay(display, toy->sleeping);
+  prv_overlay(display, toy);
   display->display(true); // partial: the base cleared the panel with a full refresh on boot
   display->powerOff();    // before hibernate, or the library takes the panel to be on at the next partial refresh
   display->hibernate();
